@@ -1,7 +1,8 @@
 // プラグインの橋渡し（core/plugin.ts）: sandbox の iframe、hello → init → ready の順、読み込まれる前のものを順に送る、
 // イベントはまとめて 1 通、ほかの窓からのメッセージは受けない
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PluginHost, pluginOf } from "./plugin.ts";
+import { PluginHost, frameUrl, pluginOf } from "./plugin.ts";
+import { connect } from "./api.ts";
 import type { AgentInfo } from "../types/api.ts";
 
 const AGENT = { id: "research", name: "Research", ok: true, extensions: ["research/v1"], ui: { plugin: "/agent/v1/ui/plugin.js" } } as unknown as AgentInfo;
@@ -68,5 +69,13 @@ describe("プラグインの橋渡し", () => {
     expect(pluginOf("chat", { chat: { ...AGENT, ui: {} } })).toBe("");
     localStorage.setItem("plug:old", JSON.stringify("/agent/v1/ui/plugin.js"));
     expect(pluginOf("old", { old: { ...AGENT, ok: false } })).toBe("/agent/v1/ui/plugin.js");
+  });
+});
+
+describe("プラグインのページ", () => {
+  it("デスクトップ版（ゲートウェイが別の住所）では、ゲートウェイが配るページを開く", async () => {
+    expect(frameUrl()).toBe(`${import.meta.env.BASE_URL}plugin-frame.html`);   // ブラウザ: 画面と同じところ
+    await connect("http://gw.test:8100/", "", (async () => new Response("{}", { status: 200 })) as typeof fetch);
+    expect(frameUrl()).toBe("http://gw.test:8100/ui/plugin-frame.html");
   });
 });
