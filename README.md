@@ -116,6 +116,7 @@ Everything can be done in the UI. For deployments, these files and variables are
 | `--data` / `HUB_DATA` | Where runs, model keys and spend are kept (default `./hub-data`) |
 | `--agents` / `AGENTS_CONFIG` | `agents.toml`: agents to register at start |
 | `--models` / `MODELS_CONFIG` | `models.toml`: models and roles to register at start |
+| `HUB_TITLE` | The name shown at the top left and in the browser tab (default `Agent Hub`) |
 | `AGENT_API_KEY` | Require this key for the UI and `/api` (recommended when the hub is reachable from other machines) |
 | `MODEL_GATEWAY_KEY` | Key agents must send to `/v1` (defaults to `AGENT_API_KEY`) |
 

@@ -71,3 +71,13 @@ def test_adding_an_agent_checks_its_manifest(tmp_path):
     assert c.post("/api/agents", json={"url": "ftp://x"}).status_code == 400
     r = c.post("/api/agents", json={"url": "http://127.0.0.1:1"})
     assert r.status_code == 502 and "Cannot reach" in r.json()["detail"]
+
+
+def test_the_hub_names_itself_with_hub_title(tmp_path, monkeypatch):
+    from agenthub.gateway import app as app_mod
+    from agenthub.gateway.registry import Registry
+
+    c = TestClient(app_mod.create_app(Registry([]), runs_dir=tmp_path, api_key="", resume=False, catalog=False))
+    assert c.get("/api/agents").json()["title"] == "Agent Hub"
+    monkeypatch.setattr(app_mod, "TITLE", "Research-Agent")
+    assert c.get("/api/agents").json()["title"] == "Research-Agent"

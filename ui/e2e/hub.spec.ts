@@ -37,3 +37,19 @@ test("URL でエージェントを足すと一覧と選択肢に出て、外す�
   expect(calls).toEqual(["add http://localhost:9999", "add http://localhost:8111", "remove echo"]);
   expect(errors).toEqual([]);
 });
+
+test("ハブが名前（HUB_TITLE）を返すと、左上とタブの名前になり、次に開いたときもすぐ出る", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("");
+  await expect(page.locator(".brand")).toHaveAttribute("aria-label", "Agent Hub");   // 名前を決めていないハブ
+  await page.route("**/api/agents", (route) => route.fulfill({ status: 200, contentType: "application/json",
+    body: JSON.stringify({ agents: [], default: "", title: "Research-Agent" }) }));
+  await page.reload();
+  await expect(page.locator(".brand .word")).toHaveText("Research-Agent");
+  await expect(page.locator(".brand .dash")).toHaveText("-");
+  await expect(page).toHaveTitle("Research-Agent");
+  await page.unroute("**/api/agents");
+  await page.route("**/api/agents", (route) => route.abort());                    // つながらなくても、覚えた名前
+  await page.reload();
+  await expect(page.locator(".brand .word")).toHaveText("Research-Agent");
+});
