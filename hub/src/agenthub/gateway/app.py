@@ -71,6 +71,19 @@ KEY_REQUIRED = ("This hub is reached through a proxy, so it needs a key. Set AGE
                 "and restart the hub.")
 # 画面の左上とタブに出す名前（HUB_TITLE。例: 自分の配備に付けた名前）
 TITLE = os.getenv("HUB_TITLE", "").strip() or "Agent Hub"
+# 左上の印とタブのアイコンにする SVG（HUB_LOGO。作業フォルダーからの場所か、絶対の場所）。なければ Agent Hub の印
+LOGO_MAX_BYTES = 100_000
+# 配る SVG の中では、スクリプトも外の読み込みも動かさない（画像として開かれたときのため）
+LOGO_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+
+
+def logo_file() -> Path | None:
+    name = os.getenv("HUB_LOGO", "").strip()
+    if not name:
+        return None
+    from agenthub.config import home
+    p = Path(name) if Path(name).is_absolute() else home() / name
+    return p if p.suffix.lower() == ".svg" and p.is_file() and p.stat().st_size <= LOGO_MAX_BYTES else None
 UI_MISSING = "The UI is not built. Run `npm ci` and `npm run build` in ui/."
 
 
@@ -159,7 +172,18 @@ def create_app(registry: Registry | None = None, runs_dir: Path | None = None, a
     @app.get("/api/agents")
     def api_agents(authorization: str | None = Header(default=None)) -> dict:
         check_key(authorization)
-        return {"agents": gw.agents(), "default": registry.default, "title": TITLE}
+        return {"agents": gw.agents(), "default": registry.default, "title": TITLE,
+                "logo": "/brand/logo.svg" if logo_file() else ""}
+
+    @app.get("/brand/logo.svg")
+    def brand_logo() -> Response:
+        # 画面の印（img と link のアイコンで読むので鍵は要らない。配備した人が置いた SVG だけを配る）
+        p = logo_file()
+        if p is None:
+            raise HTTPException(status_code=404, detail="No logo (set HUB_LOGO to an SVG file)")
+        return Response(p.read_bytes(), media_type="image/svg+xml",
+                        headers={"Content-Security-Policy": LOGO_CSP, "X-Content-Type-Options": "nosniff",
+                                 "Cache-Control": "no-cache"})
 
     # エージェントを画面から足す・外す（README.md）。名乗りを読んで確かめてから足す
     @app.post("/api/agents")

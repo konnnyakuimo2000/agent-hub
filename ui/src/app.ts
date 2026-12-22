@@ -17,7 +17,8 @@
 import "./style.css";
 import { locale, t, translate } from "./i18n/index.ts";
 import { $, esc } from "./core/util.ts";
-import { api, store, withKey } from "./core/api.ts";
+import { api, apiUrl, store, withKey } from "./core/api.ts";
+import { cleanSvg } from "./core/logo.ts";
 import { ctx, hasFlow, caps, wake } from "./core/ctx.ts";
 import type { View } from "./core/ctx.ts";
 import { dispatchChat, dispatchTrack, dispatchViews, forgetRun, layoutFor, ownedPanels, norm, present, active, rememberExtensions, resetExtensions, runExtensions, setCite } from "./core/events.ts";
@@ -89,11 +90,38 @@ function showTitle(title: string): void {
   } else word.textContent = title;
 }
 showTitle(store.get<string>("title", "") || "");
+
+// 画面の印（ハブの HUB_LOGO）。SVG を読んで左上の印と入れ替え（線の色は文字の色に合わせる）、タブのアイコンにもする。
+// 中身はスクリプトや外への読み込みを取り除いてから入れる。次に開いたとき、つながる前から出せるように覚えておく
+const MARK = document.querySelector(".brand .mark")!.outerHTML;
+function showLogo(text: string, url: string): void {
+  const old = document.querySelector(".brand .mark")!;
+  const svg = text ? cleanSvg(text) : null;
+  if (svg) {
+    svg.setAttribute("class", "mark"); svg.setAttribute("aria-hidden", "true");
+    svg.removeAttribute("width"); svg.removeAttribute("height");
+    old.replaceWith(svg);
+  } else old.outerHTML = MARK;
+  const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (icon) icon.href = svg && url ? url : "/logo.svg";
+}
+async function loadLogo(path: string): Promise<void> {
+  if (!path) { store.set("logo", ""); showLogo("", ""); return; }
+  const url = apiUrl(path);
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(String(r.status));
+    const text = await r.text();
+    store.set("logo", text); store.set("logoUrl", url); showLogo(text, url);
+  } catch (e) { /* 読めなければ、覚えている印のまま */ }
+}
+showLogo(store.get<string>("logo", "") || "", store.get<string>("logoUrl", "") || "");
 async function loadAgents() {
   try {
-    const { agents: list, default: def, title } = await api<AgentsReply>("/api/agents");
+    const { agents: list, default: def, title, logo } = await api<AgentsReply>("/api/agents");
     defaultAgent = def;
     showTitle(title || "");
+    loadLogo(logo || "");
     rememberExtensions(list); rememberPlugins(list);
     agents.set(Object.fromEntries(list.map((a) => [a.id, a])));
     initSettings(def);                                   // 覚えているエージェントと設定（ctx.agentId を決める）

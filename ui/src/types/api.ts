@@ -85,7 +85,7 @@ export interface AgentInfo {
 export interface PanelDecl { id: string; title?: string; widget?: string }
 /** 名乗りの ui: エージェントの言葉で出す見出しと入力欄の案内（docs/protocol.md） */
 export interface AgentUi { greeting?: string; placeholder?: string; plugin?: string }   // plugin: 右の欄を描くプラグイン（core/plugin.ts）
-export interface AgentsReply { agents: AgentInfo[]; default: string; title?: string }   // title: 画面の名前（ハブの HUB_TITLE）
+export interface AgentsReply { agents: AgentInfo[]; default: string; title?: string; logo?: string }   // title・logo: 画面の名前と印（ハブの HUB_TITLE・HUB_LOGO）
 
 // ---- 依頼（/api/runs） ----
 

@@ -81,3 +81,23 @@ def test_the_hub_names_itself_with_hub_title(tmp_path, monkeypatch):
     assert c.get("/api/agents").json()["title"] == "Agent Hub"
     monkeypatch.setattr(app_mod, "TITLE", "Research-Agent")
     assert c.get("/api/agents").json()["title"] == "Research-Agent"
+
+
+def test_the_hub_serves_its_logo_from_hub_logo(tmp_path, monkeypatch):
+    from agenthub.gateway import app as app_mod
+    from agenthub.gateway.registry import Registry
+
+    c = TestClient(app_mod.create_app(Registry([]), runs_dir=tmp_path / "runs", api_key="secret", resume=False, catalog=False))
+    auth = {"Authorization": "Bearer secret"}
+    assert c.get("/api/agents", headers=auth).json()["logo"] == ""
+    assert c.get("/brand/logo.svg").status_code == 404
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle r="5"/></svg>'
+    (tmp_path / "logo.svg").write_bytes(svg)
+    monkeypatch.setenv("HUB_LOGO", str(tmp_path / "logo.svg"))
+    assert c.get("/api/agents", headers=auth).json()["logo"] == "/brand/logo.svg"
+    r = c.get("/brand/logo.svg")                                 # img とアイコンで読むので鍵は要らない
+    assert r.status_code == 200 and r.content == svg and r.headers["content-type"].startswith("image/svg+xml")
+    assert "script-src" not in r.headers["content-security-policy"] and "default-src 'none'" in r.headers["content-security-policy"]
+    (tmp_path / "logo.png").write_bytes(b"x")
+    monkeypatch.setenv("HUB_LOGO", str(tmp_path / "logo.png"))   # SVG だけ
+    assert c.get("/brand/logo.svg").status_code == 404
