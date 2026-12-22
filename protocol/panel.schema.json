@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/konnnyakuimo2000/agent-hub/protocol/panel.schema.json",
+  "title": "Panel event data",
+  "description": "The data of a `panel` event: changes one panel in the UI's right-hand pane. See docs/protocol.md#panels.",
+  "type": "object",
+  "required": ["id", "widget"],
+  "properties": {
+    "id": {"type": "string"},
+    "title": {"type": "string"},
+    "widget": {"enum": ["markdown", "kv", "metrics", "progress", "table", "list", "tree", "graph", "images"]},
+    "op": {"enum": ["set", "append", "upsert", "remove", "clear"], "default": "set"},
+    "key": {"type": "string", "description": "For upsert and remove: the field that identifies an item (default id)"},
+    "text": {"type": "string"},
+    "value": {"type": "number"},
+    "max": {"type": "number"},
+    "label": {"type": "string"},
+    "columns": {"type": "array", "items": {"type": "object", "required": ["id"],
+      "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "format": {"type": "string"}}}},
+    "rows": {"type": "array", "items": {"$ref": "#/$defs/item"}},
+    "items": {"type": "array", "items": {"$ref": "#/$defs/item"}},
+    "nodes": {"type": "array", "items": {"$ref": "#/$defs/item"}},
+    "edges": {"type": "array", "items": {"type": "array", "prefixItems": [{"type": "string"}, {"type": "string"}], "minItems": 2, "maxItems": 2}}
+  },
+  "$defs": {
+    "item": {
+      "type": "object",
+      "properties": {
+        "status": {"enum": ["planned", "running", "done", "failed", "skipped"]},
+        "details": {"type": "object", "properties": {
+          "markdown": {"type": "string"},
+          "kv": {"type": "array", "items": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2}}}}
+      }
+    }
+  }
+}

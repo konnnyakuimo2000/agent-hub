@@ -1,0 +1,10 @@
+# Agent Hub: a uv workspace with two packages (hub/ and sdk/python/). `uv sync --all-packages` installs both.
+[tool.uv.workspace]
+members = ["hub", "sdk/python"]
+
+[dependency-groups]
+dev = ["jsonschema>=4.23", "pytest>=9.2.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

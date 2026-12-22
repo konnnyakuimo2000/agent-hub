@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/konnnyakuimo2000/agent-hub/protocol/envelope.schema.json",
+  "title": "Agent Protocol v1 event envelope",
+  "description": "One event of a run, as sent in GET /agent/v1/runs/{id}/events (the data of one SSE message). See docs/protocol.md.",
+  "type": "object",
+  "required": ["v", "seq", "t", "type", "data"],
+  "properties": {
+    "v": {"const": 1},
+    "seq": {"type": "integer", "minimum": 1, "description": "Counts from 1 without gaps; also the SSE id"},
+    "t": {"type": "number", "minimum": 0, "description": "Seconds since the run started"},
+    "run_id": {"type": "string"},
+    "task_id": {"type": "string", "description": "The task the event belongs to (empty: the whole run)"},
+    "type": {
+      "type": "string",
+      "anyOf": [
+        {"enum": ["run.start", "run.end", "run.error", "run.cancelled", "message.delta", "status",
+                  "task.created", "task.start", "task.end", "step.start", "step.end", "question", "answer",
+                  "run.waiting", "run.paused", "run.resumed", "run.held", "run.saved", "artifact", "panel"]},
+        {"pattern": "^[a-z0-9-]+/v[0-9]+:.+$", "description": "An event of an extension the agent names in its manifest"}
+      ]
+    },
+    "data": {"type": "object"}
+  },
+  "allOf": [
+    {"if": {"properties": {"type": {"const": "panel"}}}, "then": {"properties": {"data": {"$ref": "panel.schema.json"}}}},
+    {"if": {"properties": {"type": {"const": "run.end"}}}, "then": {"properties": {"data": {"required": ["report"], "properties": {"report": {"type": "string"}}}}}},
+    {"if": {"properties": {"type": {"const": "artifact"}}}, "then": {"properties": {"data": {"required": ["id", "title", "media_type", "data"]}}}}
+  ]
+}
