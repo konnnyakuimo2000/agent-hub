@@ -1,0 +1,14 @@
+# Agents to register when the hub starts (optional: agents can also be added in the UI, Settings › Agent › Add).
+# Copy to agents.toml and start the hub with --agents config/agents.toml (or AGENTS_CONFIG).
+# The first agent is the one the UI selects first.
+#   url      where the agent listens
+#   url_env  read the URL from this environment variable instead (for Docker); falls back to url
+#   key_env  environment variable that holds the key the hub sends to the agent (Authorization: Bearer); empty = none
+
+[[agents]]
+id = "echo"
+url = "http://localhost:8111"
+
+[[agents]]
+id = "panels-demo"
+url = "http://localhost:8112"

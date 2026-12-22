@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/konnnyakuimo2000/agent-hub/protocol/manifest.schema.json",
+  "title": "Agent manifest",
+  "description": "GET /agent/v1/manifest. See docs/protocol.md#the-manifest.",
+  "type": "object",
+  "required": ["id", "name", "version", "protocol", "levels"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "name": {"type": "string"},
+    "version": {"type": "string"},
+    "protocol": {"const": "1"},
+    "description": {"type": "string"},
+    "levels": {"type": "array", "items": {"enum": [0, 1]}, "minItems": 1},
+    "extensions": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9-]+/v[0-9]+$"}},
+    "capabilities": {"type": "array", "items": {"type": "string"},
+      "description": "questions, pause, cancel, files"},
+    "model_roles": {"type": "array", "items": {"type": "object", "required": ["role"], "properties": {
+      "role": {"type": "string"}, "title": {"type": "string"},
+      "needs": {"type": "array", "items": {"enum": ["json_schema", "vision"]}}}}},
+    "settings_schema": {"type": "object", "description": "A JSON Schema of a flat object: the per-run settings"},
+    "presets": {"type": "object", "additionalProperties": {"type": "object", "properties": {
+      "title": {"type": "string"}, "values": {"type": "object"}}}},
+    "graph": {"type": ["object", "null"], "properties": {
+      "nodes": {"type": "array", "items": {"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}, "label": {"type": "string"}}}},
+      "edges": {"type": "array", "items": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2}}}},
+    "panels": {"type": "array", "items": {"type": "object", "required": ["id"], "properties": {
+      "id": {"type": "string"}, "title": {"type": "string"}, "widget": {"type": "string"}}}},
+    "files": {"type": ["object", "null"], "properties": {
+      "accept": {"type": "array", "items": {"type": "string"}},
+      "max_bytes": {"type": "integer"}, "max_files": {"type": "integer"}, "max_total_bytes": {"type": "integer"}}},
+    "ui": {"type": "object", "properties": {
+      "greeting": {"type": "string"}, "placeholder": {"type": "string"}, "plugin": {"type": "string"}}}
+  }
+}

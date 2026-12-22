@@ -1,0 +1,134 @@
+# Agent Hub
+
+A small, self-hosted web UI for **your own agents** running on **your own models**.
+
+- Plug in any agent that speaks a small HTTP + SSE contract ([docs/protocol.md](docs/protocol.md)). Write it in any language,
+  or use the Python SDK.
+- Show what the agent is doing without writing UI code: it sends `panel` events (tables, lists, trees, graphs,
+  metrics, progress, images, markdown) and the UI draws them.
+- If you need a view of your own, ship a plugin: one script that runs in a sandboxed iframe ([docs/plugins.md](docs/plugins.md)).
+- Models are either a **local OpenAI-compatible server** (Ollama, LM Studio, llama.cpp, vLLM) or a **commercial API key**
+  (OpenAI, Anthropic, Google Gemini). Only the hub holds keys. Agents call the hub's `/v1` endpoint with `model="role:<role>"`.
+- The UI comes in English and Japanese.
+
+```
+ Browser (UI)
+   │  /api/*  (REST + SSE)
+ ┌─┴─────────────────────────────┐
+ │ Hub (one process)              │
+ │  · agents and run records      │
+ │  · model gateway /v1           │   OpenAI-compatible
+ └─┬──────────────────────┬──────┘
+   │ Agent Protocol v1     │ local server / OpenAI / Anthropic / Gemini
+ your agents             models
+   └── call the hub's /v1 for models (they never hold API keys)
+```
+
+## Quick start
+
+Requirements: Python 3.12+ and [uv](https://docs.astral.sh/uv/), Node.js 20+ (only to build the UI).
+
+```sh
+git clone https://github.com/konnnyakuimo2000/agent-hub.git
+cd agent-hub
+uv sync --all-packages
+(cd ui && npm ci && npm run build)          # builds the UI into hub/src/agenthub/ui_dist/
+uv run agent-hub --examples                 # http://localhost:8100/ui/
+```
+
+Or with Docker:
+
+```sh
+docker build -t agent-hub .
+docker run -p 8100:8100 -v agent-hub-data:/data agent-hub
+```
+
+Then, in the browser:
+
+1. **Settings › Models**: add a local server (for example `http://localhost:11434/v1` for Ollama) or paste an API key.
+2. **Settings › Agent › Add**: enter the URL of an agent (with `--examples`, three example agents are already there).
+3. Type a request.
+
+## Write an agent
+
+The smallest agent, with the Python SDK ([examples/echo_agent.py](examples/echo_agent.py)):
+
+```python
+from agenthub_sdk.runs import Done, Run, RunManager
+from agenthub_sdk.service import agent_app
+
+MANIFEST = {"id": "hello", "name": "Hello", "version": "1.0.0", "protocol": "1",
+            "levels": [0], "extensions": [], "capabilities": []}
+
+class HelloRuns(RunManager):
+    def work(self, run: Run, payload):
+        run.emit("status", text="Thinking…")
+        return Done(f"You said: {run.request}")
+
+def create_app():
+    return agent_app(MANIFEST, HelloRuns(), lambda: {"checks": {}})
+```
+
+```sh
+uv run uvicorn --factory my_agent:create_app --port 8120
+```
+
+Add `http://localhost:8120` in **Settings › Agent › Add**.
+
+To show more than the report, emit steps and panels ([examples/panels_agent.py](examples/panels_agent.py)):
+
+```python
+run.emit("step.start", node="search")
+run.panel("sources", "table", op="upsert", key="url", title="Sources",
+          columns=[{"id": "title", "title": "Title"}, {"id": "url", "title": "URL", "format": "link"}],
+          rows=[{"url": "https://example.org", "title": "Example", "status": "done"}])
+run.emit("step.end", node="search", seconds=1.2)
+```
+
+To call a model, point any OpenAI client at the hub and ask for a role you named in the manifest's `model_roles`:
+
+```python
+from openai import OpenAI
+llm = OpenAI(base_url="http://localhost:8100/v1", api_key=os.getenv("MODEL_KEY", "none"))
+llm.chat.completions.create(model="role:chat", messages=[{"role": "user", "content": "Hi"}])
+```
+
+The user picks which model plays each role in the UI.
+
+## Repository layout
+
+| Path | What |
+|---|---|
+| `hub/` | The hub (Python, FastAPI): gateway (`/api`, `/ui`), model gateway (`/v1`), run records |
+| `ui/` | The web UI (Svelte + TypeScript). The hub serves the build at `/ui` |
+| `sdk/python/` | `agenthub_sdk`: the contract API server, runs, events, panels, received files |
+| `plugin-api/` | TypeScript types of the plugin messages |
+| `protocol/` | JSON Schemas: manifest, event envelope, panel event |
+| `examples/` | `echo_agent` (level 0), `panels_agent` (steps and panels), `plugin_agent` (its own view) |
+| `docs/` | [Protocol](docs/protocol.md), [plugins](docs/plugins.md) |
+
+## Configuration
+
+Everything can be done in the UI. For deployments, these files and variables are read when present:
+
+| Setting | Meaning |
+|---|---|
+| `--data` / `HUB_DATA` | Where runs, model keys and spend are kept (default `./hub-data`) |
+| `--agents` / `AGENTS_CONFIG` | `agents.toml`: agents to register at start |
+| `--models` / `MODELS_CONFIG` | `models.toml`: models and roles to register at start |
+| `AGENT_API_KEY` | Require this key for the UI and `/api` (recommended when the hub is reachable from other machines) |
+| `MODEL_GATEWAY_KEY` | Key agents must send to `/v1` (defaults to `AGENT_API_KEY`) |
+
+## Development
+
+```sh
+uv run python -m pytest -q          # hub and SDK
+cd ui
+npx vitest run                      # UI unit tests
+npx svelte-check --threshold error
+npx playwright test                 # UI end-to-end tests (mocked API)
+```
+
+## License
+
+[Apache License 2.0](LICENSE)

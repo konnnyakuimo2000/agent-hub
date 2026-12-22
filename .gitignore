@@ -1,0 +1,19 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# UI
+ui/node_modules/
+ui/test-results/
+ui/playwright-report/
+ui/dev-dist/
+hub/src/agenthub/ui_dist/
+
+# Data and secrets
+hub-data/
+runs/
+config/agents.toml
+config/models.toml
+.env
