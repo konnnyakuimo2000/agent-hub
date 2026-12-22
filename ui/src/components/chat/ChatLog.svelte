@@ -43,7 +43,7 @@
     <div class="u">{m.text}{#if m.files?.length}<span class="ufiles">{#each m.files as f (f)}<span>📎 {f}</span>{/each}</span>{/if}</div>
   {:else}
     <div class="a">
-      <div class="avatar">R</div>
+      <div class="avatar">{($runMeta?.agent || "A").trim().charAt(0).toUpperCase()}</div>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (出典番号はボタン。押した場所をここで受ける) -->
       <div class="body" use:cites={m.html} onclick={cite}>
         {#if m.status != null && !m.html}

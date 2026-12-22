@@ -3,9 +3,10 @@
        マークは中央の 6 割に収める（Android が丸や角丸に切り抜いても欠けないように） -->
   <rect width="32" height="32" fill="#171717"/>
   <g transform="translate(6.4 6.4) scale(0.6)" fill="none">
-    <circle cx="12.5" cy="12.5" r="7.5" stroke="#ececec" stroke-width="3"/>
-    <path d="M18 18l4.5 4.5M22.5 22.5h5.5M22.5 22.5v5.5" stroke="#ececec" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="28" cy="22.5" r="2.2" fill="#ececec"/>
-    <circle cx="22.5" cy="28" r="2.2" fill="#ececec"/>
+    <circle cx="16" cy="16" r="5" stroke="#ececec" stroke-width="3"/>
+    <path d="M16 11V6M20.3 18.5l4.4 2.5M11.7 18.5l-4.4 2.5" stroke="#ececec" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="16" cy="4.5" r="2.6" fill="#ececec"/>
+    <circle cx="26" cy="21.8" r="2.6" fill="#ececec"/>
+    <circle cx="6" cy="21.8" r="2.6" fill="#ececec"/>
   </g>
 </svg>
