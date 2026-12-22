@@ -19,6 +19,7 @@ import { locale, t, translate } from "./i18n/index.ts";
 import { $, esc } from "./core/util.ts";
 import { api, apiUrl, store, withKey } from "./core/api.ts";
 import { cleanSvg } from "./core/logo.ts";
+import { shownTheme, toggleTheme } from "./core/theme.ts";
 import { ctx, hasFlow, caps, wake } from "./core/ctx.ts";
 import type { View } from "./core/ctx.ts";
 import { dispatchChat, dispatchTrack, dispatchViews, forgetRun, layoutFor, ownedPanels, norm, present, active, rememberExtensions, resetExtensions, runExtensions, setCite } from "./core/events.ts";
@@ -33,7 +34,7 @@ import { chatAgent, chatFile, resetChat, runMeta, setEmpty, now } from "./panels
 import { closeDetails, showDetails } from "./panels/details.ts";
 import { answeredMeta, fmtUsd, loadModels, modelMeta } from "./panels/models.ts";
 import { consumeOneTime, followAgent, headState, hooks as setHooks, initSettings, loadAgentStatus, openPanel,
-  panelOpen, requestBody, rerunSettings, settingsMeta, summary } from "./panels/settings.ts";
+  panelOpen, requestBody, rerunSettings, settingsMeta, summary, switchable, versionTag } from "./panels/settings.ts";
 import { initLayout, showPane } from "./panels/layout.ts";
 import { agents, catalog, live as liveStore, nextAgent, openRunId, refreshRuns, runMenu, runsById, sendAnswer, setLive, waitAnswer } from "./stores/state.ts";
 import { mount } from "svelte";
@@ -145,7 +146,10 @@ function renderHead(s: Head): void {
   const btn = $("headSummary");
   if (!s) { btn.textContent = ""; $("headWarn").hidden = true; return; }
   const parts = [s.agent, s.preset, s.models].filter(Boolean);
-  btn.innerHTML = `<span class="lbl">${esc(t("head.next"))}</span><span class="txt">${esc(parts.join(" · "))}</span>`
+  // 切り替え（V1.0 ／ V2.0）が出ているときは、エージェントの名前を繰り返さない（title と読み上げには残す）
+  const shown = switchable(Object.values(ctx.AGENTS)).length >= 2 ? [s.preset, s.models].filter(Boolean) : parts;
+  btn.innerHTML = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>`
+    + `<span class="txt">${esc(shown.join(" · "))}</span>`
     + (s.oneTime ? `<span class="badge">${esc(s.oneTime)}</span>` : "") + (s.external ? `<span class="ext">${esc(t("head.external"))}</span>` : "");
   const once = s.oneTime ? ` (${s.oneTime})` : "";
   btn.title = t("head.nextTitle", { parts: parts.join(" · ") + once });   // 幅が狭くて切れても読めるように
@@ -153,6 +157,7 @@ function renderHead(s: Head): void {
   $("headWarn").hidden = !s.warnings.length;
   $("headWarn").innerHTML = s.warnings.map(esc).join("<br>");
 }
+$("themeBtn").addEventListener("click", toggleTheme);
 $("headSummary").addEventListener("click", (ev) => openPanel("agent", ev.currentTarget as HTMLElement));
 $("settingsBtn").addEventListener("click", (ev) => { closeSide(); openPanel("agent", narrow() ? $("runsBtn") : ev.currentTarget as HTMLElement); });
 
@@ -177,6 +182,8 @@ const BUILTIN: View[] = ["flow", "tree", "extra"];
 // プラグインの依頼では、図はプラグインが iframe の中で描く。画面は図のボタン（プラグインが名乗った図）とパネルのタブを出し、
 // イベントを渡す。ctx.view は "plugin"（ctx.pluginView がプラグインの図の id）か "panel"
 const plugins: Record<string, PluginHost> = {};
+// 色（ライト・ダーク）を替えたら、プラグインにも知らせる（読み込まれる前のものは init で渡る）
+shownTheme.subscribe((theme) => Object.values(plugins).forEach((p) => p.post({ type: "theme", theme })));
 const handlers: PluginHandlers = {
   ready: (p) => {
     if (ctx.plugin !== p) return;
@@ -404,11 +411,13 @@ setInterval(() => loadAgentStatus(), 30000);
 setInterval(loadModels, 60000);
 
 // 依頼で使ったモデル・設定・費用を、チャットの頭に小さく出す（押すと履歴の詳細。描くのは ChatLog）
+// 行は短く（版の札・モデル・費用）。見出しつきの文と設定は title に出す
 let meta = { assigned: "", priced: false };
 function showRunMeta(id: string, models?: Record<string, string>, settings?: SettingsValues): void {
   const m = modelMeta(models), s = settingsMeta(ctx.runAgent, settings);
   meta = { assigned: m?.text || "", priced: !!m?.priced };
-  runMeta.set({ agent: ctx.AGENTS[ctx.runAgent]?.name || "", models: m?.text || "", modelsTitle: "", settings: s, cost: "" });   // モデルの一覧が後から届いたら、作り直す
+  const name = ctx.AGENTS[ctx.runAgent]?.name || "";
+  runMeta.set({ agent: versionTag(name) || name, agentTitle: name, models: m?.list || "", modelsTitle: m?.text || "", settings: s, cost: "" });   // モデルの一覧が後から届いたら、作り直す
   if (m) showRunCost(id);
 }
 // 窓口が数えた、この調査の費用と応答したモデル。応答したモデルが分かれば、割り当ての表示をそれに置き換える
@@ -420,7 +429,7 @@ async function showRunCost(id: string): Promise<void> {
     const a = answeredMeta(u.answered);
     runMeta.update((cur) => cur && {
       ...cur,
-      ...(a && cur.models ? { models: a.text, modelsTitle: `${a.title}\n${meta.assigned}` } : {}),
+      ...(a && cur.models ? { models: a.list, modelsTitle: `${a.text}\n${a.title}\n${meta.assigned}` } : {}),
       cost: meta.priced ? t("run.cost", { usd: fmtUsd(u.usd || 0) }) + (u.limit_usd ? t("run.costLimit", { usd: fmtUsd(u.limit_usd) }) : "") : "",
     });
   } catch (err) { /* 費用を読めなくても、調査の表示は続ける */ }
@@ -542,8 +551,9 @@ if (params.has("at")) stopAt = +(params.get("at") || 0);   // この時刻（秒
 const ready = Promise.all([loadAgents(), refreshRuns()]);
 const first = params.get("run");
 ready.then(() => {
-  const panelTab = params.get("panel") as "agent" | "models" | "keys" | "status" | "display" | null;
-  if (panelTab && ["agent", "models", "keys", "status", "display"].includes(panelTab)) openPanel(panelTab);   // 確認用: 開いた状態で出す
+  // 前のタブの名前（keys・status）も受ける。どちらも今は「モデル」「エージェント」の下にある
+  const asked = params.get("panel") || "", panelTab = ({ keys: "models", status: "agent" } as Record<string, string>)[asked] || asked;
+  if (["agent", "models", "display"].includes(panelTab)) openPanel(panelTab as "agent" | "models" | "display");   // 確認用: 開いた状態で出す
   if (!first) return;
   const r = RUNS[first];
   open(first, !!r && LIVE.includes(r.status), r?.agent, r?.models, r?.settings);

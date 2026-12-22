@@ -1,10 +1,11 @@
-<!-- 設定のパネルの「表示」: 言語・ペインの幅を既定に戻す・作業の知らせ（OS の通知） -->
+<!-- 設定のパネルの「表示」: 色（ライト・ダーク）・言語・ペインの幅を既定に戻す・作業の知らせ（OS の通知） -->
 <script lang="ts">
   import { LANGS, lang, setLang, t } from "../../i18n/index.ts";
   import type { Lang } from "../../i18n/index.ts";
   import { panel, setNotice } from "../../panels/settings.ts";
   import { resetWidths, widthsText } from "../../panels/layout.ts";
   import { notifyState, setNotify } from "../../panels/notify.ts";
+  import { THEMES, setTheme, theme } from "../../core/theme.ts";
 
   let text = $state(widthsText());
   function reset() { resetWidths(); text = widthsText(); setNotice(t("display.widthsReset")); }
@@ -22,6 +23,14 @@
 </script>
 
 {#if $panel.notice}<p class="notice" role="status">{$panel.notice}</p>{/if}
+<div class="rrow"><span id="themeLabel">{t("display.theme")}</span>
+  <div class="seg" role="radiogroup" aria-labelledby="themeLabel">
+    {#each THEMES as id (id)}
+      <button type="button" role="radio" class="segbtn" class:on={$theme === id} aria-checked={$theme === id}
+        data-theme-choice={id} onclick={() => setTheme(id)}>{t(`theme.${id}`)}</button>
+    {/each}
+  </div>
+</div>
 <label class="rrow"><span>{t("display.language")}</span>
   <select id="langSelect" onchange={(e) => setLang((e.currentTarget as HTMLSelectElement).value as Lang)}>
     {#each LANGS as [id, label] (id)}<option value={id} selected={id === lang()}>{label}</option>{/each}

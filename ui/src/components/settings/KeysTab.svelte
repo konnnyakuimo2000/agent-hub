@@ -1,4 +1,4 @@
-<!-- 設定のパネルの「モデルを足す」: ローカルのサーバー（OpenAI 互換の URL。Ollama・LM Studio など）か、外部の Web API の鍵を入れる。
+<!-- 設定のパネルの「モデル」の下の「モデルを足す」: ローカルのサーバー（OpenAI 互換の URL。Ollama・LM Studio など）か、外部の Web API の鍵を入れる。
      鍵は鍵の形から提供元を判別し、その提供元のモデル一覧で確かめてから、
      選んだモデルを窓口に足す（modelgw/keys.py）。鍵はモデルの窓口だけが持ち、画面には末尾 4 文字だけが返る。
      入れた鍵は、足すか「やめる」までこの部品の中だけに持つ（ブラウザには保存しない） -->
@@ -18,7 +18,8 @@
   let keyInput = $state(""), pendingKey = "", picks = $state<Record<string, Pick>>({}), filter = $state("");
   let busy = $state(""), message = $state(""), problem = $state("");
   // どちらで足すか: ローカルのサーバー（URL と任意の鍵）か、商用 API の鍵（README.md）
-  let source = $state<"local" | "key">("local"), urlInput = $state(""), pendingUrl = "";
+  // 選ぶまでは入れる欄を出さない（null）
+  let source = $state<"local" | "key" | null>(null), urlInput = $state(""), pendingUrl = "";
   const local = $derived(source === "local");
 
   const shown = $derived(checked ? checked.models.filter((m) => !filter || (m.model + " " + m.title).toLowerCase().includes(filter.toLowerCase())) : []);
@@ -30,7 +31,7 @@
   }
   onMount(loadKeys);
   function reset() { checked = null; pendingKey = ""; pendingUrl = ""; picks = {}; filter = ""; busy = ""; keyInput = ""; urlInput = ""; }
-  function choose(s: "local" | "key") { if (source !== s) { reset(); message = ""; problem = ""; source = s; } }
+  function choose(s: "local" | "key") { reset(); message = ""; problem = ""; source = source === s ? null : s; }
 
   async function check() {
     const key = keyInput.trim(), url = urlInput.trim();
@@ -65,7 +66,7 @@
       const entry = local ? await api("/api/models/local", { url: pendingUrl, key: pendingKey, models: $state.snapshot(models) })
         : await api("/api/models/keys", { key: pendingKey, models: $state.snapshot(models) });
       message = t("keys.added", { provider: entry.provider_title, n: entry.models.length });
-      reset(); await loadModels(); await loadKeys();
+      reset(); source = null; await loadModels(); await loadKeys();
     } catch (err) { problem = (err as Error).message; busy = ""; }
   }
   async function remove(k: any) {
@@ -78,28 +79,28 @@
   const value = (e: Event) => (e.currentTarget as HTMLInputElement);
 </script>
 
-<p class="note">{t("local.intro")}</p>
-<h4>{t("keys.current")}</h4>
+<!-- つないだもの（ローカルのサーバー・API の鍵）。1 行ずつ、外せる -->
 {#if list === null}
   <p class="note">{t("common.loading")}</p>
 {:else if loadError}
   <p class="ngline"><i class="dot ng"></i>{loadError}</p>
 {:else if list.length}
-  <table class="usage"><thead><tr><th>{t("keys.provider")}</th><th>{t("connect.key")}</th><th>{t("keys.models")}</th><th></th></tr></thead><tbody>
+  <ul class="sources">
     {#each list as k (k.id)}
-      <tr><td>{k.provider_title}</td><td class="mono">{k.base_url || ""}{k.base_url && k.key ? " · " : ""}{k.key}</td><td>{#each k.models as m, i (i)}{#if i}<br>{/if}{m.title}{/each}</td>
-        <td><button type="button" class="linkbtn" data-remove={k.id} onclick={() => remove(k)}>{t("attach.remove")}</button></td></tr>
+      <li><span class="sname">{k.provider_title}</span>
+        <span class="smeta mono">{k.base_url || ""}{k.base_url && k.key ? " · " : ""}{k.key}</span>
+        <span class="smodels">{k.models.map((m: any) => m.title).join(t("list.sep"))}</span>
+        <button type="button" class="linkbtn" data-remove={k.id} onclick={() => remove(k)}>{t("attach.remove")}</button></li>
     {/each}
-  </tbody></table>
-{:else}
-  <p class="note">{t("keys.noneYet")}</p>
+  </ul>
 {/if}
-
-<h4>{t("keys.add")}</h4>
-<div class="presets" role="group" aria-label={t("keys.add")}>
-  <button type="button" class="pre" id="srcLocal" class:on={local} aria-pressed={local} onclick={() => choose("local")}>{t("local.title")}</button>
-  <button type="button" class="pre" id="srcKey" class:on={!local} aria-pressed={!local} onclick={() => choose("key")}>{t("keys.apiKey")}</button>
+<div class="fbtns addsrc" role="group" aria-label={t("models.add")}>
+  <button type="button" id="srcLocal" class:on={source === "local"} aria-pressed={source === "local"} onclick={() => choose("local")}>＋ {t("local.title")}</button>
+  <button type="button" id="srcKey" class:on={source === "key"} aria-pressed={source === "key"} onclick={() => choose("key")}>＋ {t("keys.apiKey")}</button>
 </div>
+{#if message}<p class="notice" role="status">{message}</p>{/if}
+{#if problem}<p class="notice warn" role="alert">{problem}</p>{/if}
+{#if source}
 <p class="since">{local ? t("local.hint") : t("keys.intro")}</p>
 {#if local}
   <div class="keyrow">
@@ -114,8 +115,6 @@
     <button type="button" id="keyCheck" disabled={!!busy} onclick={check}>{busy === "check" ? t("connect.checking") : t("keys.check")}</button>
   {/if}
 </div>
-{#if problem}<p class="notice warn" role="alert">{problem}</p>{/if}
-{#if message}<p class="notice" role="status">{message}</p>{/if}
 {#if checked}
   <p class="spend">{t("keys.detected", { provider: checked.provider_title, n: checked.models.length })}</p>
   {#if checked.models.length > 12}
@@ -151,4 +150,5 @@
     <button type="button" class="primary" id="keyAdd" disabled={!chosen.length || !!busy} onclick={add}>{busy === "add" ? t("keys.adding") : t("keys.addChosen", { n: chosen.length })}</button>
     <button type="button" id="keyCancel" onclick={() => { reset(); message = ""; problem = ""; }}>{t("common.cancel")}</button>
   </div>
+{/if}
 {/if}

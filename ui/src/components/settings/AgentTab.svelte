@@ -6,6 +6,8 @@
   import { defaults, hasFields } from "../../core/schema-form.ts";
   import SchemaFields from "./SchemaFields.svelte";
   import AgentList from "./AgentList.svelte";
+  import StatusTab from "./StatusTab.svelte";
+  import { agentStatus } from "../../stores/state.ts";
 
   const draft = $derived($panel.draft!);
   const list = $derived(Object.values($agents));
@@ -41,3 +43,8 @@
   <SchemaFields schema={sc} values={{ ...defaults(sc), ...draft.settings.values }} onchange={setField} />
 {/if}
 <AgentList />
+<!-- 接続の確認（エージェントと、それが使う検索など）。ふだんは畳む。異常はチャットの頭にも出る -->
+<details class="fold" id="agentChecks">
+  <summary><i class="dot {$agentStatus.data ? ($agentStatus.data.ok && !Object.values($agentStatus.data.checks || {}).some((c) => !c.ok) ? 'ok' : 'ng') : ''}"></i>{t("status.connTitle")}</summary>
+  <StatusTab part="agent" />
+</details>

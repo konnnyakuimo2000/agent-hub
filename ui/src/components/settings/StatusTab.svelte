@@ -1,4 +1,5 @@
-<!-- 設定のパネルの「接続と使用量」: エージェント（とそれが使うモデル・検索）、モデルの窓口、開いている調査の費用 -->
+<!-- 接続と使用量。part="agent" は「エージェント」のタブの下（つなぐ先・エージェントとそれが使う検索などの確認）、
+     part="models" は「モデル」のタブの下（モデルごとの呼び出し・費用・上限、開いている調査の費用） -->
 <script lang="ts">
   import { t } from "../../i18n/index.ts";
   import { onMount } from "svelte";
@@ -9,6 +10,8 @@
   import { refreshStatus } from "../../panels/settings.ts";
   import { fmtNum, fmtUsd, isPriced } from "../../panels/models.ts";
   import StatusDot from "./StatusDot.svelte";
+
+  let { part }: { part: "agent" | "models" } = $props();
 
   const time = (at: number) => new Date(at).toLocaleTimeString("ja-JP");
   const st = $derived($agentStatus.data);
@@ -35,12 +38,12 @@
   onMount(() => { refreshStatus(); loadCost(); });
 </script>
 
+{#if part === "agent"}
 {#if DESKTOP}
   <h4>{t("connect.title")}</h4>
   <p class="spend mono">{gatewayBase() || t("status.notSet")}</p>
   <div class="fbtns"><button type="button" id="changeGateway" onclick={() => needConnect.set(true)}>{t("status.change")}</button></div>
 {/if}
-<h4>{t("tab.agent")}</h4>
 {#if !st}
   <p class="note">{t("status.notChecked")}</p>
 {:else}
@@ -61,7 +64,7 @@
   {/if}
 {/if}
 
-<h4>{t("status.modelGw")}</h4>
+{:else}
 {#if !gw}
   <p class="ngline"><i class="dot ng"></i>{t("status.modelGwDown")}</p>
 {:else}
@@ -75,14 +78,13 @@
     {/each}
   </tbody></table>
   <p class="since">{t("status.sinceStart")}</p>
-  <p class="spend">{t("status.today", { day: spend.day || "" })} <b class="mono">{fmtUsd(spend.today_usd || 0)}</b>
-    {#if unmeasured || spend.unmeasured_today}<br><span class="warn">{t("status.unmeasuredToday", { n: fmtNum(spend.unmeasured_today || unmeasured) })}</span>{/if}</p>
+  {#if unmeasured || spend.unmeasured_today}<p class="spend warn">{t("status.unmeasuredToday", { n: fmtNum(spend.unmeasured_today || unmeasured) })}</p>{/if}
   <p class="spend">{limits.daily_usd || limits.run_usd
     ? t("status.limits", { list: [limits.daily_usd ? t("status.perDay", { usd: fmtUsd(limits.daily_usd) }) : "", limits.run_usd ? t("status.perRun", { usd: fmtUsd(limits.run_usd) }) : ""].filter(Boolean).join(", ") })
     : t("status.noLimit")}</p>
 {/if}
-
 {#if runId}
-  <h4>{t("status.openRunCost")}</h4><p class="spend" id="runCostLine">{cost}</p>
+  <p class="spend">{t("status.openRunCost")}: <span id="runCostLine">{cost}</span></p>
+{/if}
 {/if}
 <div class="fbtns"><button type="button" id="recheck" onclick={refreshStatus}>{t("status.recheck")}</button></div>

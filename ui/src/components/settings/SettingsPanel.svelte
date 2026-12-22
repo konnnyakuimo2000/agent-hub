@@ -7,8 +7,6 @@
   import { invalidChoices } from "../../panels/models.ts";
   import AgentTab from "./AgentTab.svelte";
   import ModelsTab from "./ModelsTab.svelte";
-  import KeysTab from "./KeysTab.svelte";
-  import StatusTab from "./StatusTab.svelte";
   import DisplayTab from "./DisplayTab.svelte";
   import RunDetail from "./RunDetail.svelte";
 
@@ -43,8 +41,6 @@
     <div class="pbody" id="setBody">
       {#if tab === "agent"}<AgentTab />
       {:else if tab === "models"}<ModelsTab />
-      {:else if tab === "keys"}<KeysTab />
-      {:else if tab === "status"}<StatusTab />
       {:else if tab === "display"}<DisplayTab />
       {:else if tab === "run" && run}<RunDetail {run} />
       {/if}

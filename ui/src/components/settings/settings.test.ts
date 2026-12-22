@@ -68,7 +68,8 @@ describe("設定のパネル", () => {
     openPanel("models"); flushSync();
     (document.querySelector('.opt[data-all="claude"]') as HTMLButtonElement).click(); flushSync();
     const html = body().innerHTML;
-    expect(html).toContain("最終的な割り当て");
+    expect(html).toContain("役割ごとに選ぶ");
+    expect(document.querySelector('[data-role="extract"] option[value=""]')!.textContent).toBe("上と同じ（Claude）");
     expect(html).toContain("依頼文と読んだページを送ります");
     expect(html).toContain("入力 $3・出力 $15");
     expect((document.querySelector('.opt[data-all="text"]') as HTMLButtonElement).disabled).toBe(true);   // 画像の役割に使えない
@@ -93,8 +94,20 @@ describe("設定のパネル", () => {
     expect(document.getElementById("runAnswered")!.textContent).toBe("記録なし");
   });
 
-  it("接続のタブは、エージェント・検索・モデルの窓口の不調を分けて出す", async () => {
-    openPanel("status"); flushSync();
+  it("モデルを足すのは、押してから欄を出す（ローカルのサーバーは URL、API は鍵）", async () => {
+    reply({ keys: [] });
+    openPanel("models"); flushSync(); await settle();
+    expect(document.getElementById("localUrl")).toBeNull();
+    (document.getElementById("srcLocal") as HTMLButtonElement).click(); flushSync();
+    expect(document.getElementById("localUrl")).not.toBeNull();
+    (document.getElementById("srcKey") as HTMLButtonElement).click(); flushSync();
+    expect(document.getElementById("localUrl")).toBeNull();
+    expect(document.getElementById("keyInput")).not.toBeNull();
+  });
+
+  it("エージェントのタブに接続の確認を、モデルのタブに使用量を、畳んで出す", async () => {
+    openPanel("agent"); flushSync();
+    expect(document.querySelector("#agentChecks")!.hasAttribute("open")).toBe(false);
     reply({ agent: "research", ok: true, model: "qwen", checks: {
       llm: { title: "既定モデルの一覧 API", ok: true, seconds: 0.2 },
       search: { title: "検索（SearXNG の healthz）", ok: false, error: "ConnectError", hint: "検索につながらない" } } });
@@ -102,6 +115,7 @@ describe("設定のパネル", () => {
     expect(body().textContent).toContain("検索（SearXNG の healthz）");
     expect(body().textContent).toContain("ConnectError");
     expect(body().textContent).toContain("0.2 秒で応答");
+    setTab("models"); flushSync();
     reply({ detail: "応答なし" }, false);
     await loadModelStatus(); flushSync();
     expect(body().textContent).toContain("モデルの窓口につながらない");
@@ -111,6 +125,7 @@ describe("設定のパネル", () => {
     expect(body().textContent).toContain("未計測 1 件（費用に含まない）");
     expect(body().textContent).toContain("上限到達後に有料呼び出しを停止");
     expect(body().textContent).toContain("1 日 $5.00");
+    expect(document.querySelector("#usage summary")!.textContent).toContain("今日 $0.02");
   });
 
   it("タブを変えても、パネルは開いたまま", () => {
@@ -118,5 +133,15 @@ describe("設定のパネル", () => {
     setTab("display"); flushSync();
     expect(body().textContent).toContain("幅を既定に戻す");
     expect(document.querySelector('[data-tab="display"]')!.getAttribute("aria-selected")).toBe("true");
+    expect([...document.querySelectorAll("#setTabs [role=tab]")].map((b) => b.textContent)).toEqual(["エージェント", "モデル", "表示"]);
+  });
+
+  it("表示のタブで色を選ぶと、<html> の data-theme と保存が変わる", () => {
+    openPanel("display"); flushSync();
+    (document.querySelector('[data-theme-choice="dark"]') as HTMLButtonElement).click(); flushSync();
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(document.querySelector('[data-theme-choice="dark"]')!.getAttribute("aria-checked")).toBe("true");
+    (document.querySelector('[data-theme-choice="system"]') as HTMLButtonElement).click(); flushSync();
+    expect(document.documentElement.dataset.theme).toBeUndefined();
   });
 });
