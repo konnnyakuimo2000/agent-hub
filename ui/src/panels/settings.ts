@@ -18,8 +18,9 @@ import type { AgentInfo, AgentStatus, Preset, RequestPrefs, RunSummary, SchemaPr
 // 「この設定を使う」で新しい調査の画面にする（app.ts が入れる）
 export const hooks = { startNew() {}, async reloadAgents() {} };   // app.ts が差し替える
 
-export type Tab = "agent" | "models" | "keys" | "status" | "display" | "run";
-export const TABS: [Tab, string][] = [["agent", t("tab.agent")], ["models", t("tab.models")], ["keys", t("tab.keys")], ["status", t("tab.status")], ["display", t("tab.display")]];
+// タブは 3 つ: エージェント（設定と接続の確認）・モデル（ローカルか API。足す・使用量も）・表示。run は履歴の詳細
+export type Tab = "agent" | "models" | "display" | "run";
+export const TABS: [Tab, string][] = [["agent", t("tab.agent")], ["models", t("tab.models")], ["display", t("tab.display")]];
 export interface PanelState {
   open: boolean;
   tab: Tab;

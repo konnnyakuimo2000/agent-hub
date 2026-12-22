@@ -72,10 +72,14 @@ describe("チャット", () => {
     expect(chat().textContent).toContain("止めました。");
   });
 
-  it("頭の行（使ったモデル・設定・費用）を押すと詳細を開く", () => {
-    runMeta.set({ models: "応答したモデル: LAB 3 回", modelsTitle: "", settings: "設定: 画像も探す: いいえ", cost: "費用 $0.01" }); flushSync();
+  it("頭の行は短く（版・モデル・費用）、見出しと設定は title に。押すと詳細を開く", () => {
+    runMeta.set({ agent: "V2.0", agentTitle: "調査 V2.0", models: "LAB 3 回", modelsTitle: "応答したモデル: LAB 3 回", settings: "設定: 画像も探す: いいえ", cost: "費用 $0.01" }); flushSync();
     const meta = document.getElementById("runMeta") as HTMLButtonElement;
     expect(meta.textContent).toContain("LAB 3 回");
+    expect(meta.textContent).not.toContain("応答したモデル");
+    expect(meta.textContent).not.toContain("設定:");
+    expect(meta.title).toContain("応答したモデル: LAB 3 回");
+    expect(meta.title).toContain("設定: 画像も探す: いいえ");
     meta.click();
     expect(onMeta).toHaveBeenCalledWith(meta);
     resetChat(); flushSync();

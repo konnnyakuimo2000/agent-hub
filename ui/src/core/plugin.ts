@@ -4,6 +4,7 @@
 // やり取りは postMessage だけ。iframe はエージェントごとに 1 つ作り、依頼を開き直しても使い回す
 import { api, gatewayBase, store } from "./api.ts";
 import { lang } from "../i18n/index.ts";
+import { effectiveTheme } from "./theme.ts";
 import type { AgentInfo, UIEvent } from "../types/api.ts";
 import type { HostMessage, PluginAgent, PluginMessage, PluginView } from "../../../plugin-api/index.ts";
 
@@ -63,7 +64,7 @@ export class PluginHost {
   private async receive(m: PluginMessage): Promise<void> {
     switch (m.type) {
       case "hello":     // プラグインが読み込まれた（ここから受け取れる）
-        this.frame.contentWindow?.postMessage({ type: "init", agent: this.agent as unknown as PluginAgent, lang: lang(), theme: "", assetKey: await getAssetKey() } satisfies HostMessage, "*");
+        this.frame.contentWindow?.postMessage({ type: "init", agent: this.agent as unknown as PluginAgent, lang: lang(), theme: effectiveTheme(), assetKey: await getAssetKey() } satisfies HostMessage, "*");
         return;
       case "ready":
         this.views = Array.isArray(m.views) ? m.views.filter((v) => v && typeof v.id === "string").map((v) => ({ id: v.id, label: String(v.label || v.id), title: v.title ? String(v.title) : "" })) : [];

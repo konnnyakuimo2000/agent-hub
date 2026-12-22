@@ -43,12 +43,12 @@ plugin                          UI
 
 | Message | Meaning |
 |---|---|
-| `init` | The agent's manifest, the UI language, the theme, and `assetKey` (below). Answer with `ready` |
+| `init` | The agent's manifest, the UI language, the theme (`light` or `dark`), and `assetKey` (below). Answer with `ready` |
 | `reset` | A run was opened (`forget: true`: drop everything) or the user changed which task is shown (`scope`) |
 | `batch` | Events, in order. An `event` item comes **once for every event of the run** (count things here). A `feed` item comes for the events **of what is on screen** (draw them); after `reset` the UI sends them again with `instant: true` (draw without animation) |
 | `view` | Show one of the views you named in `ready` |
 | `cite` | The user pressed citation `[n]` in the report (only if you said `cite: true`) |
-| `theme` | The theme changed |
+| `theme` | `{theme}`: `"light"` or `"dark"`. The user switched (Settings › Display, or the button at the bottom left) or the OS did. `init` carries the current one. Set `document.documentElement.dataset.theme` and style from it |
 
 Events are flattened: `{type, seq, t, task_id, ...data}`, and your extension prefix is removed
 (`demo/v1:tick` arrives as `tick`).

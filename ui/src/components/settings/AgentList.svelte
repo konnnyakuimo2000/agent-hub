@@ -6,7 +6,7 @@
   import { agents } from "../../stores/state.ts";
   import { hooks } from "../../panels/settings.ts";
 
-  let url = $state(""), key = $state(""), busy = $state(false), problem = $state(""), message = $state("");
+  let url = $state(""), key = $state(""), busy = $state(false), problem = $state(""), message = $state(""), adding = $state(false);
   const list = $derived(Object.values($agents).filter((a) => !a.background || a.removable));
 
   async function add() {
@@ -14,7 +14,7 @@
     busy = true; problem = ""; message = "";
     try {
       const a = await api("/api/agents", { url: url.trim(), key: key.trim() });
-      message = t("agents.added", { name: a.name }); url = ""; key = "";
+      message = t("agents.added", { name: a.name }); url = ""; key = ""; adding = false;
       await hooks.reloadAgents();
     } catch (err) { problem = (err as Error).message; }
     busy = false;
@@ -38,6 +38,9 @@
 {:else}
   <p class="note">{t("agents.none")}</p>
 {/if}
+<!-- 足す欄は、押してから出す -->
+<div class="fbtns addsrc"><button type="button" id="agentAddOpen" aria-expanded={adding} onclick={() => { adding = !adding; problem = ""; }}>＋ {t("agents.addOpen")}</button></div>
+{#if adding}
 <div class="keyrow">
   <input type="url" id="agentUrl" autocomplete="off" spellcheck="false" placeholder="http://localhost:8110" aria-label={t("agents.url")} bind:value={url}>
 </div>
@@ -46,5 +49,6 @@
   <button type="button" id="agentAdd" disabled={busy} onclick={add}>{busy ? t("connect.checking") : t("agents.add")}</button>
 </div>
 <p class="since">{t("agents.hint")}</p>
+{/if}
 {#if problem}<p class="notice warn" role="alert">{problem}</p>{/if}
 {#if message}<p class="notice" role="status">{message}</p>{/if}

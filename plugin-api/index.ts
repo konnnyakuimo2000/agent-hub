@@ -3,7 +3,7 @@
 // - The agent names the script in its manifest: "ui": {"plugin": "/agent/v1/ui/plugin.js"}
 // - The hub serves it at /plugins/<agent id>/plugin.js, and the UI runs it in a sandboxed iframe
 //   (sandbox="allow-scripts allow-popups": no access to the UI's storage, keys or other runs).
-//   The frame page reads #agent=<id>&lang=<en|ja>&theme=<light|dark|> and loads the script as a classic script.
+//   The frame page reads #agent=<id>&lang=<en|ja> and loads the script as a classic script.
 // - The UI and the plugin talk only with postMessage. Messages are plain objects with a "type".
 //
 // Life of a run, as the plugin sees it:
@@ -22,12 +22,12 @@ export interface PluginAgent { id: string; name: string; extensions?: string[]; 
 
 /** UI → plugin */
 export type HostMessage =
-  | { type: "init"; agent: PluginAgent; lang: string; theme: string; assetKey: string }
+  | { type: "init"; agent: PluginAgent; lang: string; theme: "light" | "dark"; assetKey: string }   // theme: the colours the UI shows now
   | { type: "reset"; run: string | null; replay: boolean; tasks: boolean; scope: string; forget: boolean }
   | { type: "batch"; items: ({ type: "event"; e: PluginEvent } | { type: "feed"; e: PluginEvent; instant: boolean })[] }
   | { type: "view"; id: string }
   | { type: "cite"; n: number }
-  | { type: "theme"; theme: string };
+  | { type: "theme"; theme: "light" | "dark" };   // the user switched between light and dark (or the OS did)
 
 /** A view the plugin draws. The UI shows a button for each, next to the panel tabs */
 export interface PluginView { id: string; label: string; title?: string }

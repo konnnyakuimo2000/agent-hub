@@ -31,11 +31,13 @@
 </script>
 
 {#if $runMeta}
-  <button type="button" class="runmeta" id="runMeta" title={t("chat.metaTitle")} onclick={(e) => onMeta(e.currentTarget)}>
+  <!-- 1 行に短く: 版の札・応答したモデル・費用。見出しつきの文と設定は title に（押すと履歴の詳細） -->
+  <button type="button" class="runmeta" id="runMeta" onclick={(e) => onMeta(e.currentTarget)}
+    title={[$runMeta.agentTitle, $runMeta.modelsTitle, $runMeta.settings, t("chat.metaTitle")].filter(Boolean).join("\n")}>
     {#if $runMeta.agent}<span id="runAgent" class="runagent">{$runMeta.agent}</span>{/if}
-    {#if $runMeta.models}<span id="runModels" title={$runMeta.modelsTitle || undefined}>{$runMeta.models}</span>{/if}
-    {#if $runMeta.settings}<span>{$runMeta.settings}</span>{/if}
-    <span class="cost mono" id="runCost">{$runMeta.cost}</span><span class="more">{t("chat.more")}</span>
+    {#if $runMeta.models}<span id="runModels" class="models">{$runMeta.models}</span>{/if}
+    <span class="cost mono" id="runCost">{$runMeta.cost}</span>
+    <svg class="more" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><span class="sr">{t("chat.more")}</span>
   </button>
 {/if}
 {#each $messages as m (m.id)}

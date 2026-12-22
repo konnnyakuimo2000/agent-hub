@@ -8,7 +8,7 @@
 
   document.head.insertAdjacentHTML("beforeend", `<style>
     html, body { margin: 0; height: 100%; font: 13px system-ui, sans-serif; color: #222; background: #fafafa; }
-    @media (prefers-color-scheme: dark) { html, body { color: #eee; background: #1c1c1c; } .tick { border-color: #eee !important; } }
+    [data-theme="dark"] body { color: #eee; background: #1c1c1c; } [data-theme="dark"] .tick { border-color: #eee; }
     main { padding: 64px 24px 24px; display: flex; flex-wrap: wrap; gap: 10px; }
     .tick { width: 56px; height: 56px; border: 1.5px solid #222; border-radius: 10px; display: grid; place-items: center; font-size: 20px; }
     .tick.cited { outline: 3px solid #e08a00; }
@@ -26,7 +26,11 @@
     if (ev.source !== window.parent) return;
     const m = ev.data;
     switch (m.type) {
-      case "init":       // the agent's manifest, the language, a key for icons and images
+      case "theme":      // light or dark, as the UI shows it now
+        document.documentElement.dataset.theme = m.theme;
+        break;
+      case "init":       // the agent's manifest, the language, the theme, a key for icons and images
+        document.documentElement.dataset.theme = m.theme;
         send({ type: "ready", views: [{ id: "count", label: "Count" }, { id: "total", label: "Total" }], cite: true });
         break;
       case "reset":      // a run was opened (forget: true) or the scope changed

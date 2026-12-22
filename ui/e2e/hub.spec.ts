@@ -24,6 +24,7 @@ test("URL でエージェントを足すと一覧と選択肢に出て、外す�
   await page.goto("?panel=agent");
   const list = page.locator("#agentList tr");
   await expect(list).toHaveCount(1);
+  await page.click("#agentAddOpen");
   await page.fill("#agentUrl", "http://localhost:9999");
   await page.click("#agentAdd");
   await expect(page.locator("[role=alert]")).toContainText("manifest");
@@ -69,4 +70,20 @@ test("ハブが印（HUB_LOGO）を返すと、左上の印とタブのアイコ
   await page.route("**/api/agents", (route) => route.abort());                    // つながらなくても、覚えた印
   await page.reload();
   await expect(page.locator(".brand svg.mark #lens")).toHaveCount(1);
+});
+
+test("左下のボタンでライトとダークを入れ替え、次に開いたときも同じ色で出る", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await mockApi(page);
+  await page.goto("./");
+  const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const light = await bg();
+  await page.click("#themeBtn");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  expect(await bg()).not.toBe(light);
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.click("#themeBtn");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  expect(await bg()).toBe(light);
 });

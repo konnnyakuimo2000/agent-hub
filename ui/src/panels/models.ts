@@ -91,14 +91,15 @@ function modelSummary(models: Record<string, string> | null | undefined, agentId
   return Object.entries(groups).map(([id, rs]) => `${Object.keys(groups).length > 1 ? rs.join(t("list.sep")) + " " : ""}${mTitle(id)}${modelOf(id)?.external ? t("model.externalMark") : ""}`).join(" / ");
 }
 // 戻り値の priced: 費用を出すか（値段のあるモデルを使った）
-export function modelMeta(models: Record<string, string> | null | undefined, agentId: string = ctx.runAgent): { text: string; priced: boolean } | null {
+/** text は見出しつき（「役割に割り当てたモデル: …」）、list は一覧だけ（チャットの頭に短く出す） */
+export function modelMeta(models: Record<string, string> | null | undefined, agentId: string = ctx.runAgent): { text: string; list: string; priced: boolean } | null {
   const text = modelSummary(models, agentId);
-  return text ? { text: t("model.assigned", { list: text }), priced: Object.values(models!).some((m) => isPriced(modelOf(m))) } : null;
+  return text ? { text: t("model.assigned", { list: text }), list: text, priced: Object.values(models!).some((m) => isPriced(modelOf(m))) } : null;
 }
 export interface Answered { role: string; model: string; upstream?: string[]; calls?: number; failed?: number }
 // 実際に応答したモデル（窓口が調査ごと・役割ごとに数えたもの: [{role, model, upstream, calls, failed}]）。
 // 役割の割り当てではなく、答えたモデルを出す。同じモデルの役割はまとめる。上流が名乗った名前は title に出す
-export function answeredMeta(answered: Answered[] | null | undefined, agentId: string = ctx.runAgent): { text: string; title: string } | null {
+export function answeredMeta(answered: Answered[] | null | undefined, agentId: string = ctx.runAgent): { text: string; list: string; title: string } | null {
   const rows = (answered || []).filter((a) => a.calls || a.failed);
   if (!rows.length) return null;
   const titles = Object.fromEntries(roleList(agentId).map((r) => [r.role, r.title]));
@@ -113,8 +114,9 @@ export function answeredMeta(answered: Answered[] | null | undefined, agentId: s
   const many = groups.size > 1;
   const part = (id: string, g: { roles: string[]; calls: number; failed: number }) =>
     `${many ? g.roles.join(t("list.sep")) + " " : ""}${mTitle(id)}${modelOf(id)?.external ? t("model.externalMark") : ""} ${t("model.calls", { n: g.calls })}${g.failed ? t("model.failed", { n: g.failed }) : ""}`;
+  const list = [...groups].map(([id, g]) => part(id, g)).join(" / ");
   return {
-    text: t("model.answered", { list: [...groups].map(([id, g]) => part(id, g)).join(" / ") }),
+    text: t("model.answered", { list }), list,
     title: [...groups].map(([id, g]) => `${g.roles.join(t("list.sep"))}: ${mTitle(id)} ${t("model.upstream", { name: [...g.upstream].join(t("list.sep")) || t("model.unknown") })}`).join("\n"),
   };
 }
