@@ -2,7 +2,7 @@
 // 名乗りに ui.plugin があるエージェントの依頼では、右の欄の図をプラグインが描く。プラグインは sandbox の iframe
 // （allow-scripts と allow-popups だけ。同じ出どころにしないので、画面の鍵・保存した値・ほかの依頼は読めない）で動き、
 // やり取りは postMessage だけ。iframe はエージェントごとに 1 つ作り、依頼を開き直しても使い回す
-import { api, store } from "./api.ts";
+import { api, gatewayBase, store } from "./api.ts";
 import { lang } from "../i18n/index.ts";
 import type { AgentInfo, UIEvent } from "../types/api.ts";
 import type { HostMessage, PluginAgent, PluginMessage, PluginView } from "../../../plugin-api/index.ts";
@@ -30,6 +30,13 @@ export function rememberPlugins(list: AgentInfo[]): void {
   list.filter((a) => a.ok).forEach((a) => store.set("plug:" + a.id, typeof a.ui?.plugin === "string" ? a.ui.plugin : ""));
 }
 
+/** プラグインを動かすページ。ブラウザでは画面と同じところ。デスクトップ版（画面はアプリの中、ゲートウェイは別の住所）では
+ *  ゲートウェイが配る同じページを開く（プラグインと、その中のアイコン・画像の住所が、ゲートウェイからの相対になるように） */
+export function frameUrl(): string {
+  const gw = gatewayBase();
+  return gw ? `${gw}/ui/plugin-frame.html` : `${import.meta.env.BASE_URL}plugin-frame.html`;
+}
+
 export class PluginHost {
   readonly frame: HTMLIFrameElement;
   views: PluginView[] = [];
@@ -48,7 +55,7 @@ export class PluginHost {
     const f = this.frame = document.createElement("iframe");
     f.className = "plugin"; f.title = agent.name || agent.id; f.hidden = true;
     f.setAttribute("sandbox", "allow-scripts allow-popups allow-popups-to-escape-sandbox");
-    f.src = `${import.meta.env.BASE_URL}plugin-frame.html#agent=${encodeURIComponent(agent.id)}&lang=${lang()}`;
+    f.src = `${frameUrl()}#agent=${encodeURIComponent(agent.id)}&lang=${lang()}`;
     parent.appendChild(f);
     this.onMessage = (ev) => { if (ev.source === f.contentWindow && ev.data && typeof ev.data.type === "string") this.receive(ev.data as PluginMessage); };
     window.addEventListener("message", this.onMessage);
