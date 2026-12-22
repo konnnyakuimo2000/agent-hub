@@ -29,7 +29,4 @@ jobs:
       - run: npx svelte-check --threshold error
       - run: npx vitest run
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - run: npx playwright test
-        env:
-          PW_BUNDLED: "1"
+      - run: npx playwright test          # uses the runner's Google Chrome (channel: "chrome"), like local runs
