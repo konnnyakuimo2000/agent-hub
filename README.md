@@ -118,6 +118,7 @@ Everything can be done in the UI. For deployments, these files and variables are
 | `--models` / `MODELS_CONFIG` | `models.toml`: models and roles to register at start |
 | `HUB_TITLE` | The name shown at the top left and in the browser tab (default `Agent Hub`) |
 | `HUB_LOGO` | An SVG file for the mark at the top left and the tab icon (default: the Agent Hub mark). Lines and shapes take the text colour; give dots `class="dot"` to fill them. Scripts, links and external references are removed |
+| `HUB_ICONS` | A folder with `icon-192.png`, `icon-512.png` and `apple-touch-icon.png`: the icons of the installed app (default: the Agent Hub icons). `HUB_TITLE` also names the installed app |
 | `AGENT_API_KEY` | Require this key for the UI and `/api` (recommended when the hub is reachable from other machines) |
 | `MODEL_GATEWAY_KEY` | Key agents must send to `/v1` (defaults to `AGENT_API_KEY`) |
 
