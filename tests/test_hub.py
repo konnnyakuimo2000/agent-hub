@@ -101,3 +101,33 @@ def test_the_hub_serves_its_logo_from_hub_logo(tmp_path, monkeypatch):
     (tmp_path / "logo.png").write_bytes(b"x")
     monkeypatch.setenv("HUB_LOGO", str(tmp_path / "logo.png"))   # SVG だけ
     assert c.get("/brand/logo.svg").status_code == 404
+
+
+def test_the_app_icons_and_name_follow_hub_icons_and_hub_title(tmp_path, monkeypatch):
+    from agenthub.gateway import app as app_mod
+    from agenthub.gateway.registry import Registry
+
+    ui = tmp_path / "ui"
+    (ui / "icons").mkdir(parents=True)
+    (ui / "index.html").write_text("<html></html>", encoding="utf-8")
+    (ui / "manifest.webmanifest").write_text('{"name": "Agent Hub", "short_name": "Agent Hub", "icons": []}', encoding="utf-8")
+    (ui / "icons" / "icon-192.png").write_bytes(b"built")
+    monkeypatch.setattr(app_mod, "UI_DIR", ui)
+    c = TestClient(app_mod.create_app(Registry([]), runs_dir=tmp_path / "runs", api_key="", resume=False, catalog=False))
+    assert c.get("/ui/manifest.webmanifest").json()["name"] == "Agent Hub"
+    assert c.get("/ui/icons/icon-192.png").content == b"built"
+
+    mine = tmp_path / "my-icons"
+    mine.mkdir()
+    (mine / "icon-192.png").write_bytes(b"mine")
+    (mine / "secret.png").write_bytes(b"no")
+    monkeypatch.setenv("HUB_ICONS", str(mine))
+    monkeypatch.setenv("HUB_TITLE", "Research-Agent")
+    monkeypatch.setattr(app_mod, "TITLE", "Research-Agent")
+    r = c.get("/ui/icons/icon-192.png")
+    assert r.content == b"mine" and r.headers["content-type"] == "image/png"
+    assert c.get("/ui/icons/secret.png").status_code == 404          # 置き場のほかのファイルは配らない
+    assert c.get("/ui/icons/index.html").status_code == 404                # PNG と SVG だけ
+    m = c.get("/ui/manifest.webmanifest")
+    assert m.json()["name"] == m.json()["short_name"] == "Research-Agent"
+    assert m.headers["content-type"].startswith("application/manifest+json")

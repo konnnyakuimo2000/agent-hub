@@ -14,7 +14,6 @@ import { defineConfig } from "vitest/config";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { VitePWA } from "vite-plugin-pwa";
 
-const THEME = "#171717";
 
 export default defineConfig(({ mode }) => ({
   base: mode === "desktop" ? "/" : "/ui/",
@@ -24,29 +23,16 @@ export default defineConfig(({ mode }) => ({
       disable: mode === "desktop",          // 作らない（app.ts の registerSW は何もしない形のまま使える）
       registerType: "prompt",
       injectRegister: false,              // 登録は app.ts（新しい版の知らせを画面に出すため）
-      includeAssets: ["logo.svg", "icons/apple-touch-icon.png", "sw-notify.js"],
-      manifest: {
-        name: "Agent Hub",
-        short_name: "Agent Hub",
-        description: "Run your own agents with your own models, and watch what they do",
-        lang: "en",
-        id: "/ui/",
-        start_url: "/ui/",
-        scope: "/ui/",
-        display: "standalone",
-        background_color: THEME,
-        theme_color: THEME,
-        icons: [
-          { src: "icons/icon-192.png", sizes: "192x192", type: "image/png" },
-          { src: "icons/icon-512.png", sizes: "512x512", type: "image/png" },
-          { src: "icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
-        ],
-      },
+      includeAssets: ["logo.svg", "sw-notify.js"],
+      includeManifestIcons: false,          // アプリのアイコンと情報は覚えない（ハブが HUB_ICONS・HUB_TITLE で替えられるように、毎回ハブに聞く）
+      // アプリの情報は public/manifest.webmanifest（ハブが HUB_TITLE で名前を替えて配る。Service Worker には覚えさせない）
+      manifest: false,
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,webmanifest}"],
         navigateFallback: "/ui/index.html",
         navigateFallbackDenylist: [/^\/api\//, /plugin-frame\.html/],
         cleanupOutdatedCaches: true,
+        manifestTransforms: [async (entries) => ({ manifest: entries.filter((e) => !/(^|\/)(manifest\.webmanifest|icons\/[^/]+\.png)$/.test(e.url)), warnings: [] })],
         importScripts: ["sw-notify.js"],     // 調査の知らせを押したら画面に戻る（panels/notify.ts）
       },
     }),

@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import mimetypes
 import os
 import re
@@ -75,6 +76,19 @@ TITLE = os.getenv("HUB_TITLE", "").strip() or "Agent Hub"
 LOGO_MAX_BYTES = 100_000
 # 配る SVG の中では、スクリプトも外の読み込みも動かさない（画像として開かれたときのため）
 LOGO_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+
+
+# アプリ（PWA）のアイコンを替える PNG の置き場（HUB_ICONS。icon-192.png・icon-512.png・apple-touch-icon.png）
+ICON_NAMES = ("icon-192.png", "icon-512.png", "apple-touch-icon.png")
+
+
+def icon_file(name: str) -> Path | None:
+    folder = os.getenv("HUB_ICONS", "").strip()
+    if name not in ICON_NAMES or not folder:
+        return None
+    from agenthub.config import home
+    p = (Path(folder) if Path(folder).is_absolute() else home() / folder) / name
+    return p if p.is_file() and p.stat().st_size <= 2_000_000 else None
 
 
 def logo_file() -> Path | None:
@@ -454,6 +468,25 @@ def create_app(registry: Registry | None = None, runs_dir: Path | None = None, a
         return RedirectResponse("/ui/")
 
     if (UI_DIR / "index.html").exists():
+        # アプリの情報とアイコンは、ハブの名前（HUB_TITLE）と置き場（HUB_ICONS）に合わせて配る（画面のビルドはそのまま）
+        @app.get("/ui/manifest.webmanifest")
+        def ui_manifest() -> Response:
+            m = json.loads((UI_DIR / "manifest.webmanifest").read_text(encoding="utf-8"))
+            if os.getenv("HUB_TITLE", "").strip():
+                m["name"] = m["short_name"] = TITLE
+            return Response(json.dumps(m, ensure_ascii=False), media_type="application/manifest+json",
+                            headers={"Cache-Control": "no-cache"})
+
+        @app.get("/ui/icons/{name}")
+        def ui_icon(name: str) -> Response:
+            if not re.fullmatch(r"[A-Za-z0-9_-]+\.(png|svg)", name):
+                raise HTTPException(status_code=404)
+            p = icon_file(name) or UI_DIR / "icons" / name
+            if not p.is_file():
+                raise HTTPException(status_code=404)
+            return Response(p.read_bytes(), media_type="image/svg+xml" if p.suffix == ".svg" else "image/png",
+                            headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"})
+
         app.mount("/ui", UIFiles(directory=UI_DIR, html=True), name="ui")
     else:
         @app.get("/ui/{path:path}")
