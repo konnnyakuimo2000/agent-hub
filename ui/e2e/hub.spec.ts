@@ -53,3 +53,20 @@ test("ハブが名前（HUB_TITLE）を返すと、左上とタブの名前に�
   await page.reload();
   await expect(page.locator(".brand .word")).toHaveText("Research-Agent");
 });
+
+test("ハブが印（HUB_LOGO）を返すと、左上の印とタブのアイコンが替わり、次に開いたときも出る", async ({ page }) => {
+  const LENS = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle id="lens" cx="12.5" cy="12.5" r="7.5"/><script>window.bad = 1</script></svg>';
+  await mockApi(page);
+  await page.route("**/api/agents", (route) => route.fulfill({ status: 200, contentType: "application/json",
+    body: JSON.stringify({ agents: [], default: "", title: "Research-Agent", logo: "/brand/logo.svg" }) }));
+  await page.route("**/brand/logo.svg", (route) => route.fulfill({ status: 200, contentType: "image/svg+xml", body: LENS }));
+  await page.goto("");
+  await expect(page.locator(".brand svg.mark #lens")).toHaveCount(1);
+  await expect(page.locator(".brand svg.mark script")).toHaveCount(0);
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/brand/logo.svg");
+  expect(await page.evaluate(() => (window as unknown as { bad?: number }).bad)).toBeUndefined();
+  await page.unroute("**/api/agents");
+  await page.route("**/api/agents", (route) => route.abort());                    // つながらなくても、覚えた印
+  await page.reload();
+  await expect(page.locator(".brand svg.mark #lens")).toHaveCount(1);
+});
