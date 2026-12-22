@@ -17,7 +17,7 @@
 import "./style.css";
 import { locale, t, translate } from "./i18n/index.ts";
 import { $, esc } from "./core/util.ts";
-import { api, withKey } from "./core/api.ts";
+import { api, store, withKey } from "./core/api.ts";
 import { ctx, hasFlow, caps, wake } from "./core/ctx.ts";
 import type { View } from "./core/ctx.ts";
 import { dispatchChat, dispatchTrack, dispatchViews, forgetRun, layoutFor, ownedPanels, norm, present, active, rememberExtensions, resetExtensions, runExtensions, setCite } from "./core/events.ts";
@@ -73,10 +73,27 @@ function setLayout(id: string): void {
   showComposer();
 }
 let defaultAgent = "";
+// 画面の名前（ハブの HUB_TITLE）。左上とタブに出す。次に開いたとき、つながる前から出せるように覚えておく
+const BRAND = "Agent Hub";
+function showTitle(title: string): void {
+  title = title.trim() || BRAND;
+  store.set("title", title);
+  document.title = title;
+  document.querySelector(".brand")!.setAttribute("aria-label", title);
+  const cut = title.search(/[-\s]/);   // 区切り（- か空白）は薄く出す（「Agent Hub」「Research-Agent」）
+  const word = document.querySelector(".brand .word")!;
+  word.textContent = "";
+  if (cut > 0) {
+    const dash = document.createElement("span"); dash.className = "dash"; dash.textContent = title[cut];
+    word.append(title.slice(0, cut), dash, title.slice(cut + 1));
+  } else word.textContent = title;
+}
+showTitle(store.get<string>("title", "") || "");
 async function loadAgents() {
   try {
-    const { agents: list, default: def } = await api<AgentsReply>("/api/agents");
+    const { agents: list, default: def, title } = await api<AgentsReply>("/api/agents");
     defaultAgent = def;
+    showTitle(title || "");
     rememberExtensions(list); rememberPlugins(list);
     agents.set(Object.fromEntries(list.map((a) => [a.id, a])));
     initSettings(def);                                   // 覚えているエージェントと設定（ctx.agentId を決める）

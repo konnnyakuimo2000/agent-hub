@@ -69,6 +69,8 @@ UI_DIR = Path(os.getenv("HUB_UI_DIR", "") or Path(__file__).resolve().parents[1]
 DESKTOP_ORIGINS = ("http://tauri.localhost", "https://tauri.localhost", "tauri://localhost")   # Windows・macOS/Linux の Tauri
 KEY_REQUIRED = ("This hub is reached through a proxy, so it needs a key. Set AGENT_API_KEY to a long random string "
                 "and restart the hub.")
+# 画面の左上とタブに出す名前（HUB_TITLE。例: 自分の配備に付けた名前）
+TITLE = os.getenv("HUB_TITLE", "").strip() or "Agent Hub"
 UI_MISSING = "The UI is not built. Run `npm ci` and `npm run build` in ui/."
 
 
@@ -157,7 +159,7 @@ def create_app(registry: Registry | None = None, runs_dir: Path | None = None, a
     @app.get("/api/agents")
     def api_agents(authorization: str | None = Header(default=None)) -> dict:
         check_key(authorization)
-        return {"agents": gw.agents(), "default": registry.default}
+        return {"agents": gw.agents(), "default": registry.default, "title": TITLE}
 
     # エージェントを画面から足す・外す（README.md）。名乗りを読んで確かめてから足す
     @app.post("/api/agents")
