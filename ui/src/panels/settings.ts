@@ -96,10 +96,12 @@ export function connectionProblem(): string {
   return bad ? bad.hint || t("status.checkDown", { name: bad.title }) : "";
 }
 // チャットの上の要約と、送信に響く異常。どれかのストアが変われば作り直す
-export const headState = derived([prefs, agents, catalog, agentStatus], () => {
+export const headState = derived([prefs, agents, catalog, agentStatus], ([, , cat]) => {
   const s = summary();
   if (!s) return null;
-  const warnings = [connectionProblem(), ...s.warnings, s.external ? t("head.externalWarn") : ""].filter(Boolean);
+  // 使えるモデルが 1 つもない（外部の API だけの環境で、まだ足していないなど）: 足し方を知らせる
+  const noModel = !!cat && cat.available !== false && !(cat.models || []).some((m: { available?: boolean }) => m.available !== false);
+  const warnings = [noModel ? t("head.noModels") : "", connectionProblem(), ...s.warnings, s.external ? t("head.externalWarn") : ""].filter(Boolean);
   return { ...s, warnings };
 });
 

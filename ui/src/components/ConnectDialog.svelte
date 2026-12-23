@@ -24,7 +24,7 @@
     <h2 id="connectTitle">{t("connect.title")}</h2>
     <p>{t("connect.body")}</p>
     <label><span>{t("connect.address")}</span>
-      <input type="url" id="gatewayUrl" placeholder="http://localhost:8100 / https://192.0.2.x" autocomplete="off" spellcheck="false"
+      <input type="url" id="gatewayUrl" placeholder="http://localhost:8100 / https://192.0.2.10" autocomplete="off" spellcheck="false"
         bind:value={url} bind:this={first}></label>
     <small>{t("connect.hint")}</small>
     <label><span>{t("connect.key")}</span>

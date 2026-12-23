@@ -51,7 +51,7 @@ from agenthub.llm import LLM
 from agenthub.modelgw.anthropic_provider import AnthropicChat, UnsupportedRequest
 from agenthub.modelgw.calllog import PARAMS, CallLog, output_format, plain_messages
 from agenthub.modelgw.keys import PROVIDERS, KeyProblem, KeyStore, clean_choice, list_local_models, list_models as provider_models
-from agenthub.modelgw.registry import ModelSpec, Usage, load_catalog
+from agenthub.modelgw.registry import ModelSpec, Usage, load_catalog, pick_default
 from agenthub.modelgw.spend import Spend
 
 log = logging.getLogger(__name__)
@@ -62,6 +62,8 @@ SDK_PARAMS = {"temperature", "top_p", "max_tokens", "max_completion_tokens", "re
               "stream_options", "logprobs", "top_logprobs", "user"}
 HEALTH_SECONDS = 20
 PROBE_SECONDS = 4.0      # 接続の確認を打ち切る秒数（やり直さない）
+NO_MODEL = ("使えるモデルがまだありません。画面の 設定 › モデル で「＋ ローカルのサーバー」か「＋ API キー」から足してください"
+            "（No model yet: add a local server or an API key in Settings › Models）")
 RUN_LOCK_SECONDS = 600.0  # 同じ調査の値段のある呼び出しの順番を待つ上限（前の呼び出しが終わらないときに待ち続けない）
 
 
@@ -149,7 +151,6 @@ def create_app(models_path: Path | None = None, specs: list[ModelSpec] | None = 
         spend_file = spend_file or Path(os.getenv("MODEL_SPEND_FILE", "") or REPO_ROOT / "runs" / "model_spend.json")
         keys_file = keys_file or Path(os.getenv("MODEL_KEYS_FILE", "") or REPO_ROOT / "runs" / ".secrets" / "model_keys.json")
         log_dir = log_dir or Path(os.getenv("MODEL_CALL_LOG_DIR", "") or REPO_ROOT / "runs" / "llm_logs")
-    cur = {"default": default or (specs[0].id if specs else "")}   # 既定のモデル（モデルがまだなければ空。最初に足したものにする）
     roles = dict(roles or {})
     key = os.getenv("MODEL_GATEWAY_KEY", "") if key is None else key
     models = {s.id: Model(s, http_client, anthropic_http) for s in specs}
@@ -158,6 +159,10 @@ def create_app(models_path: Path | None = None, specs: list[ModelSpec] | None = 
     keys = KeyStore(keys_file)
     for s in keys.specs():                           # 画面から入れた鍵のモデル（設定ファイルの id と重なれば設定ファイルが優先）
         models.setdefault(s.id, Model(s, http_client, anthropic_http))
+    # 既定のモデル: 設定ファイルの既定が使えればそれ。なければ使える最初のモデル（画面から足したものを含む）。
+    # 使えないモデル（鍵がない・値段がない）は既定にしない。モデルがまだなければ空（最初に足したものにする）
+    cur = {"default": pick_default([m.spec for m in models.values()], default or "")}
+    roles = {r: mid for r, mid in roles.items() if mid in models}
     spend = Spend(limits, spend_file)
     calls = CallLog(log_dir)
     app = FastAPI(title="model-gateway")
@@ -171,12 +176,13 @@ def create_app(models_path: Path | None = None, specs: list[ModelSpec] | None = 
 
     def resolve(name: str) -> Model:
         name = (name or "").strip()
-        if not models:
-            raise HTTPException(status_code=503, detail="No model yet. Add a local server or an API key in Settings › Models")
-        if name in ("", "default"):
-            return models[cur["default"]]
-        if name.startswith("role:"):                                # 役割の既定のモデル（書いていなければ既定）
-            return models[roles.get(name[5:]) or cur["default"]]
+        if name in ("", "default") or name.startswith("role:"):
+            # 役割の既定のモデル（書いていなければ既定）。使えるモデルがまだなければ、足し方を知らせて断る
+            # （ほかのモデル、特に値段のある外部のモデルに黙って回さない）
+            mid = (roles.get(name[5:]) if name.startswith("role:") else "") or cur["default"]
+            if mid not in models:
+                raise HTTPException(status_code=503, detail=NO_MODEL)
+            return models[mid]
         if name in models:
             return models[name]
         for m in list(models.values()):                             # 上流のモデル名でも受ける（qwen3.8-27b など）
@@ -250,8 +256,8 @@ def create_app(models_path: Path | None = None, specs: list[ModelSpec] | None = 
     def added(entry: dict) -> None:
         for s in keys.specs(entry):
             models[s.id] = Model(s, http_client, anthropic_http)
-        if not cur["default"] or cur["default"] not in models:       # 最初のモデル: 既定にする（すべての役割が使う）
-            cur["default"] = entry["models"][0]["id"]
+        if not cur["default"] or cur["default"] not in models or models[cur["default"]].spec.unavailable:
+            cur["default"] = entry["models"][0]["id"]                # 最初に使えるモデル: 既定にする（すべての役割が使う）
         health_cache.clear()
 
     # ---- ローカルのサーバー（Ollama・LM Studio・llama.cpp・vLLM。OpenAI 互換の URL） ----
@@ -329,7 +335,7 @@ def create_app(models_path: Path | None = None, specs: list[ModelSpec] | None = 
             for role in [r for r, mid in roles.items() if mid == m["id"]]:
                 roles.pop(role)
         if cur["default"] not in models:
-            cur["default"] = next(iter(models), "")
+            cur["default"] = pick_default([m.spec for m in models.values()])
         health_cache.clear()
         return {"id": entry_id, "removed": [m["id"] for m in entry["models"]]}
 

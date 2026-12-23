@@ -2,6 +2,11 @@
 
 接続先・鍵・モデル名は環境変数（.env）から読む。リポジトリには書かない。
 Web API のモデル（鍵が要るもの）は、鍵がなければ「使えない」として一覧に残す（窓口は止めない）。
+外部のモデルで値段（price）を書いていないものも「使えない」にする（費用を数えられないものを無料として扱わない）。
+
+requires_env = ["NAME", ...] を書いたモデルは、その環境変数のどれかが空なら一覧に入れない（読み込まず、送らず、
+接続も確かめない）。ある環境にしかないサーバー（研究室の LLM など）を、ほかの環境で設定を変えずに外すため。
+外したモデルを指す役割は、既定のモデルに戻る。モデルが 1 つもなくても窓口は起動する（画面から足せる）。
 """
 
 from __future__ import annotations
@@ -83,17 +88,34 @@ def load_catalog(path: Path) -> Catalog:
     data = tomllib.loads(path.read_text(encoding="utf-8"))
     roles = {str(k): str(v) for k, v in data.get("roles", {}).items()}
     limits = {k: float(v) for k, v in data.get("limits", {}).items() if k in ("daily_usd", "run_usd")}
-    ids = {s.id for s in specs}
-    for role, model in roles.items():
-        if model not in ids:
+    ids, skipped = {s.id for s in specs}, set(skipped_ids(data))
+    for role, model in list(roles.items()):
+        if model in skipped:
+            roles.pop(role)                      # 外したモデル（requires_env が空）: 既定のモデルに戻す
+        elif model not in ids:
             raise ConfigError(f"役割 {role} のモデル {model} が一覧にありません")
     return Catalog(specs, default, roles, limits)
 
 
+def missing_env(item: dict) -> list[str]:
+    """requires_env のうち、空の環境変数。"""
+    need = item.get("requires_env", [])
+    need = [need] if isinstance(need, str) else list(need)
+    return [n for n in need if not os.getenv(str(n), "").strip()]
+
+
+def skipped_ids(data: dict) -> list[str]:
+    return [str(item.get("id")) for item in data.get("models", []) if missing_env(item)]
+
+
 def load(path: Path) -> tuple[list[ModelSpec], str]:
+    """（使うモデル, 既定のモデルの id）。モデルがなければ既定は空。既定が外したモデルや使えないモデルなら、
+    使える最初のモデルにする（使えないモデルを既定にしない）。"""
     data = tomllib.loads(path.read_text(encoding="utf-8"))
     specs = []
     for item in data.get("models", []):
+        if missing_env(item):
+            continue
         provider = item.get("provider", "openai")
         if provider not in PROVIDERS:
             raise ConfigError(f"{item.get('id')}: provider {provider} にはまだ対応していません")
@@ -115,13 +137,20 @@ def load(path: Path) -> tuple[list[ModelSpec], str]:
         if item.get("key_required", spec.external) and not key:
             # Web API の鍵がない: 一覧には残し、選べない・送らないようにする（窓口は止めない）
             spec.unavailable = f"{item.get('api_key_env', 'api_key')} が設定されていません"
+        elif spec.external and not spec.price:
+            spec.unavailable = "値段（price）が書かれていません（無料なら input_per_mtok = 0・output_per_mtok = 0）"
         specs.append(spec)
-    if not specs:
-        raise ConfigError("モデルが 1 つもありません")
-    default = data.get("default") or specs[0].id
-    if default not in {s.id for s in specs}:
+    ids = {s.id for s in specs}
+    default = str(data.get("default") or "")
+    if default and default not in ids and default not in skipped_ids(data):
         raise ConfigError(f"既定のモデル {default} が一覧にありません")
-    return specs, default
+    return specs, pick_default(specs, default)
+
+
+def pick_default(specs: list[ModelSpec], wanted: str = "") -> str:
+    """既定のモデル: wanted が使えればそれ、なければ使える最初のモデル（なければ空）。"""
+    usable = [s.id for s in specs if not s.unavailable]
+    return wanted if wanted in usable else (usable[0] if usable else "")
 
 
 @dataclass

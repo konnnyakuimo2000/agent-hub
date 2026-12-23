@@ -37,6 +37,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import mimetypes
 import os
 import re
@@ -48,7 +49,7 @@ from urllib.parse import quote, unquote
 import httpx
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import PlainTextResponse, RedirectResponse, Response, StreamingResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
@@ -63,6 +64,23 @@ from agenthub.gateway.settings import SettingsError
 from agenthub.gateway.store import RunStore
 
 HEARTBEAT_SECONDS = 15
+SESSION_COOKIE = "hub_session"
+_KEY_IN_URL = re.compile(r"((?:^|[?&])key=)[^&\s\"]*")
+
+
+class HideKeyInUrls(logging.Filter):
+    """アクセスの記録（uvicorn.access）に残る URL の ?key= を伏せる（デスクトップアプリとプラグインはまだ URL で鍵を渡す）。"""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(_KEY_IN_URL.sub(r"\1***", a) if isinstance(a, str) else a for a in record.args)
+        return True
+
+
+def hide_keys_in_access_log() -> None:
+    access = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, HideKeyInUrls) for f in access.filters):
+        access.addFilter(HideKeyInUrls())
 # PWA のアプリの情報。OS の MIME の表にないことがある（Docker の slim イメージなど）
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 
@@ -128,6 +146,20 @@ def create_app(registry: Registry | None = None, runs_dir: Path | None = None, a
     app = FastAPI(title="Agent Hub")
     app.state.gateway = gw
 
+    hide_keys_in_access_log()
+    # ブラウザの画面は、鍵を URL に載せない。POST /api/session（鍵は Authorization で送る）で、鍵から作った印を
+    # HttpOnly・SameSite=Strict の cookie に置く。EventSource・画像・ファイルのような GET は、その cookie で通す
+    # （cookie は GET にだけ効かせる。調査を始める・消すなどは、今までどおり Authorization の鍵が要る）
+    session_token = hmac.new(api_key.encode(), b"browser-session", hashlib.sha256).hexdigest() if api_key else ""
+
+    @app.middleware("http")
+    async def session_cookie(request: Request, call_next):
+        token = request.cookies.get(SESSION_COOKIE, "")
+        if (session_token and token and request.method in ("GET", "HEAD") and "authorization" not in request.headers
+                and hmac.compare_digest(token, session_token)):
+            request.scope["headers"] = [*request.scope["headers"], (b"authorization", f"Bearer {api_key}".encode())]
+        return await call_next(request)
+
     # チームで共有するとき（Caddy の HTTPS の入口を通った依頼）は、鍵を必須にする。鍵がないまま外に出すと、
     # チームの誰でも調査を始め・消し、モデルの鍵を足せてしまうため。入口を通ったかは X-Forwarded-For で分かる
     # （この PC の localhost:8100 と、Docker の中の Open WebUI はそのまま使える）
@@ -182,6 +214,16 @@ def create_app(registry: Registry | None = None, runs_dir: Path | None = None, a
     @app.get("/health")
     def health() -> dict:
         return {"ok": True}
+
+    @app.post("/api/session")
+    def api_session(request: Request, authorization: str | None = Header(default=None)) -> Response:
+        """鍵（Authorization）を確かめて、GET 用の cookie を置く。鍵を設定していなければ何も置かない。"""
+        check_key(authorization)
+        r = JSONResponse({"ok": True, "cookie": bool(session_token)})
+        if session_token:
+            https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").split(",")[0].strip() == "https"
+            r.set_cookie(SESSION_COOKIE, session_token, httponly=True, samesite="strict", secure=https, path="/")
+        return r
 
     @app.get("/api/agents")
     def api_agents(authorization: str | None = Header(default=None)) -> dict:

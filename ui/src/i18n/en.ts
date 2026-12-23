@@ -115,6 +115,7 @@ const en = {
   "form.range": "Range {range}",
   "head.external": "External",
   "head.externalAria": ", uses an external model",
+  "head.noModels": "No model yet. Add a local server or an API key in Settings › Models (bottom left)",
   "head.externalWarn": "The request and what the agent reads are sent to an external model",
   "head.nextAria": "Next run: {parts}. Opens the settings",
   "head.nextTitle": "Next run: {parts}",

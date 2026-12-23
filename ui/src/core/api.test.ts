@@ -1,6 +1,6 @@
 // つなぐ先（デスクトップアプリ）: 住所の形・確かめ方・だめなときの理由。ゲートウェイの住所を前に付けて呼ぶこと
 import { describe, expect, it, vi } from "vitest";
-import { apiUrl, connect, gatewayBase, normalizeGateway, withKey } from "./api.ts";
+import { apiUrl, connect, gatewayBase, initSession, normalizeGateway, withKey } from "./api.ts";
 
 const reply = (status: number) => vi.fn(async () => ({ status, ok: status < 400 }) as Response);
 
@@ -29,5 +29,17 @@ describe("つなぐ先", () => {
     await expect(connect("http://x", "", vi.fn(async () => { throw new TypeError("fetch failed"); }))).rejects.toThrow("つながりません");
     await expect(connect("  ", "", reply(200))).rejects.toThrow("住所を入れてください");
     expect(gatewayBase()).toBe(before);
+  });
+});
+
+describe("鍵を URL に載せない（ブラウザ）", () => {
+  it("cookie を置いてもらえたら、イベントの流れ・画像の URL に鍵を付けない。置けなければ前と同じく付ける", async () => {
+    await connect("http://192.0.2.10", "k2", reply(200));
+    const ok = vi.fn(async () => ({ ok: true, json: async () => ({ ok: true, cookie: true }) }) as Response);
+    expect(await initSession(ok)).toBe(true);
+    expect(ok).toHaveBeenCalledWith("http://192.0.2.10/api/session", { method: "POST", credentials: "same-origin", headers: { Authorization: "Bearer k2" } });
+    expect(withKey("/api/runs/r1/events")).toBe("http://192.0.2.10/api/runs/r1/events");
+    expect(await initSession(vi.fn(async () => ({ ok: false, status: 404 }) as Response))).toBe(false);   // 古いゲートウェイ
+    expect(withKey("/api/runs/r1/events")).toBe("http://192.0.2.10/api/runs/r1/events?key=k2");
   });
 });
