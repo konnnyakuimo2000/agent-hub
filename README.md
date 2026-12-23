@@ -122,6 +122,17 @@ Everything can be done in the UI. For deployments, these files and variables are
 | `AGENT_API_KEY` | Require this key for the UI and `/api` (recommended when the hub is reachable from other machines) |
 | `MODEL_GATEWAY_KEY` | Key agents must send to `/v1` (defaults to `AGENT_API_KEY`) |
 
+In `models.toml`, a model with `requires_env = ["SOME_URL"]` is left out (not loaded, never called, not checked) when any
+of those variables is empty, so one file can describe a server that only exists in some environments. Roles that pointed
+to it fall back to the default model. With no model at all the hub still starts; requests then get a 503 that says how
+to add one. A model that is unavailable (no key, or an external model with no `price`) never becomes the default, and
+the hub never switches to another model on its own.
+
+With `AGENT_API_KEY` set, the browser UI sends the key only in the `Authorization` header. `POST /api/session` sets an
+HttpOnly, SameSite=Strict cookie derived from the key; it lets `GET` requests (the event stream, images, files) through
+without the key in the URL, and nothing else. `?key=` in a URL is still accepted (the desktop app and plugins use it),
+is removed from the address bar after the UI reads it, and is masked in the access log.
+
 ## Development
 
 ```sh

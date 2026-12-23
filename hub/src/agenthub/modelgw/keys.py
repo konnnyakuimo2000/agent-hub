@@ -182,6 +182,10 @@ class KeyStore:
         if not self.file:
             return
         self.file.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(self.file.parent, 0o700)       # 鍵の置き場は持ち主だけが読める
+        except OSError:
+            pass
         tmp = self.file.with_suffix(".tmp")
         tmp.write_text(json.dumps({"keys": self.entries}, ensure_ascii=False), encoding="utf-8")
         try:
