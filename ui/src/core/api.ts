@@ -6,8 +6,13 @@ import { t } from "../i18n/index.ts";
 import { writable } from "svelte/store";
 import { DESKTOP, invoke } from "./desktop.ts";
 
-let apiKey = "", base = "";
+let apiKey = "", base = "", cookie = false;
 try { apiKey = new URLSearchParams(location.search).get("key") || localStorage.getItem("agentKey") || ""; if (apiKey) localStorage.setItem("agentKey", apiKey); } catch (e) { /* 保存できなくても動く */ }
+// ?key= で開いたときは、覚えたらすぐアドレス欄から消す（履歴・共有・画面の写しに鍵を残さない）
+try {
+  const here = new URL(location.href);
+  if (here.searchParams.has("key")) { here.searchParams.delete("key"); history.replaceState(history.state, "", here.toString()); }
+} catch (e) { /* 消せなくても動く */ }
 
 const GATEWAY = "gatewayUrl";
 /** ゲートウェイの住所の形をそろえる（末尾の / を外す。スキームがなければ http://） */
@@ -22,7 +27,7 @@ export const apiUrl = (path: string): string => base + path;
 
 /** デスクトップアプリ: 覚えたつなぐ先と、その鍵を読む。画面の部品が API を呼ぶ前に 1 回待つ（app.ts） */
 export async function initApi(): Promise<void> {
-  if (!DESKTOP) return;
+  if (!DESKTOP) { await initSession(); return; }
   try { base = normalizeGateway(localStorage.getItem(GATEWAY) || ""); } catch (e) { base = ""; }
   apiKey = base ? (await invoke<string | null>("get_key", { gateway: base }).catch(() => null)) || "" : "";
   if (!base) needConnect.set(true);
@@ -57,13 +62,26 @@ export async function connect(url: string, key: string, fetcher: typeof fetch = 
   return gw;
 }
 
-/** プラグイン（sandbox の iframe）: 画面から受け取った、アイコンと画像だけに使える鍵を使う */
-export function useAssetKey(key: string): void { apiKey = key; }
+/** ブラウザ: 鍵を URL に載せないため、GET（イベントの流れ・画像・ファイル）用の cookie をゲートウェイに置いてもらう。
+ *  置けなかった（古いゲートウェイなど）ときは、前と同じく URL に鍵を付ける */
+export async function initSession(fetcher: typeof fetch = fetch): Promise<boolean> {
+  cookie = false;
+  if (!apiKey) return false;
+  try {
+    const r = await fetcher(apiUrl("/api/session"), { method: "POST", credentials: "same-origin", headers: { Authorization: "Bearer " + apiKey } });
+    cookie = r.ok && !!(await r.json()).cookie;
+  } catch (e) { cookie = false; }
+  return cookie;
+}
 
-// EventSource と画像はヘッダーを付けられないので、URL に鍵を付ける。デスクトップアプリでは、つなぐ先の住所も付ける
+/** プラグイン（sandbox の iframe）: 画面から受け取った、アイコンと画像だけに使える鍵を使う */
+export function useAssetKey(key: string): void { apiKey = key; cookie = false; }
+
+// EventSource と画像はヘッダーを付けられないので、ブラウザでは cookie（initSession）で通す。cookie がないとき
+// （デスクトップアプリ・プラグイン・古いゲートウェイ）は URL に鍵を付ける。デスクトップアプリでは、つなぐ先の住所も付ける
 export const withKey = (url: string): string => {
   const full = apiUrl(url);
-  return apiKey ? full + (full.includes("?") ? "&" : "?") + "key=" + encodeURIComponent(apiKey) : full;
+  return apiKey && !cookie ? full + (full.includes("?") ? "&" : "?") + "key=" + encodeURIComponent(apiKey) : full;
 };
 
 /** 返事の形は呼ぶ側が決める（例: api<AgentsReply>("/api/agents")） */

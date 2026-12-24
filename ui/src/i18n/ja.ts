@@ -117,6 +117,7 @@ const ja: Record<keyof typeof en, string> = {
   "form.range": "範囲 {range}",
   "head.external": "外部",
   "head.externalAria": "、外部のモデルを使う",
+  "head.noModels": "使えるモデルがまだありません。左下の 設定 › モデル で「＋ ローカルのサーバー」か「＋ API キー」から足してください",
   "head.externalWarn": "外部のモデルに依頼文と読んだページを送ります",
   "head.nextAria": "次の依頼: {parts}。押すと設定を開く",
   "head.nextTitle": "次の依頼: {parts}",

@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
 import SettingsPanel from "./SettingsPanel.svelte";
 import { agents, catalog } from "../../stores/state.ts";
-import { closePanel, draftState, initSettings, openPanel, panelOpen, setTab } from "../../panels/settings.ts";
+import { closePanel, draftState, headState, initSettings, openPanel, panelOpen, setTab } from "../../panels/settings.ts";
+import { get } from "svelte/store";
 import { loadAgentStatus } from "../../panels/settings.ts";
 import { loadModelStatus } from "../../panels/models.ts";
 import type { AgentInfo, RunSummary } from "../../types/api.ts";
@@ -143,5 +144,14 @@ describe("設定のパネル", () => {
     expect(document.querySelector('[data-theme-choice="dark"]')!.getAttribute("aria-checked")).toBe("true");
     (document.querySelector('[data-theme-choice="system"]') as HTMLButtonElement).click(); flushSync();
     expect(document.documentElement.dataset.theme).toBeUndefined();
+  });
+
+  it("使えるモデルが 1 つもないときは、チャットの上に足し方を出す（外部の API だけの環境の始め）", () => {
+    catalog.set({ ...CATALOG, default: "", models: [] }); flushSync();
+    expect(get(headState)!.warnings[0]).toContain("設定 › モデル");
+    catalog.set({ ...CATALOG, models: [{ ...CATALOG.models[2], available: false }] }); flushSync();
+    expect(get(headState)!.warnings[0]).toContain("使えるモデルがまだありません");
+    catalog.set(CATALOG); flushSync();
+    expect(get(headState)!.warnings.join()).not.toContain("使えるモデルがまだありません");
   });
 });
