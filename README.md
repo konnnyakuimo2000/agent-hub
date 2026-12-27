@@ -5,6 +5,8 @@ Try the bundled Panels demo or connect your own agent.
 
 ![The Panels demo: the report on the left, the Sources table drawn from run.panel(...) events, and one source opened](docs/media/panels-demo-sources.png)
 
+▶ [25-second video (MP4, 0.7 MB)](https://github.com/konnnyakuimo2000/agent-hub/releases/download/v0.1.0-beta.1/agent-hub-demo.mp4): the Panels demo on a real hub, from the request to the plan, the pipeline, a source, the topic tree and the CSV output. No API key needed.
+
 *The Panels demo from `uv run agent-hub --examples`. It needs no model or API key: everything on the right comes from
 `run.panel(...)` and `run.artifact(...)` calls in [examples/panels_agent.py](examples/panels_agent.py).*
 
