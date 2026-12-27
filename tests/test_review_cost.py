@@ -108,8 +108,8 @@ def test_the_run_budget_holds_against_parallel_calls():
     codes = []
 
     def call():
-        r = c.post("/v1/chat/completions", headers={"X-Model-Budget": "r1"},
-                   json={"model": "paid", "messages": [{"role": "user", "content": "hi"}]})
+        r = c.post("/v1/chat/completions", headers={"X-Model-Budget": "r1"},   # 出力の上限を書く（見込みが予算に収まるように）
+                   json={"model": "paid", "messages": [{"role": "user", "content": "hi"}], "max_tokens": 500})
         codes.append(r.status_code)
 
     threads = [threading.Thread(target=call) for _ in range(3)]
