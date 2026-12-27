@@ -46,7 +46,7 @@ test("知らせを入れると、ライブの調査が終わったとき（画�
   await page.goto("");
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.locator("#settingsBtn").click();
-  await page.getByRole("tab", { name: "表示" }).click();
+  await page.getByRole("tab", { name: "一般" }).click();
   await page.locator("#notifyToggle").check();
   await expect(page.locator("#setBody")).toContainText("画面が後ろにあるとき");
   await page.keyboard.press("Escape");

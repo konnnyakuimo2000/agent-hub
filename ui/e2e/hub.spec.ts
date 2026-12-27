@@ -22,7 +22,7 @@ test("URL でエージェントを足すと一覧と選択肢に出て、外す�
     return body({ agents: [AGENT, CHAT, ...added], default: "steps" });
   });
   await page.goto("?panel=agent");
-  const list = page.locator("#agentList tr");
+  const list = page.locator("#agentList .srow");
   await expect(list).toHaveCount(1);
   await page.click("#agentAddOpen");
   await page.fill("#agentUrl", "http://localhost:9999");

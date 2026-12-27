@@ -27,19 +27,21 @@
   }
 </script>
 
-<h4>{t("agents.title")}</h4>
+<p class="sgh">{t("agents.title")}<small>{t("agents.note")}</small></p>
 {#if list.length}
-  <table class="usage" id="agentList"><tbody>
+  <div class="slist" id="agentList">
     {#each list as a (a.id)}
-      <tr><td class="agdot"><i class="dot {a.ok ? 'ok' : 'ng'}"></i></td><td>{a.name}<br><small class="mono">{a.url || a.id}</small></td>
-        <td>{#if a.removable}<button type="button" class="linkbtn" data-remove-agent={a.id} onclick={() => remove(a.id, a.name)}>{t("attach.remove")}</button>{/if}</td></tr>
+      <div class="srow">
+        <div class="slabel"><span><i class="dot {a.ok ? 'ok' : 'ng'}"></i>{a.name}</span><small class="mono">{a.url || a.id}</small></div>
+        {#if a.removable}<button type="button" class="linkbtn" data-remove-agent={a.id} onclick={() => remove(a.id, a.name)}>{t("attach.remove")}</button>{/if}
+      </div>
     {/each}
-  </tbody></table>
+  </div>
 {:else}
   <p class="note">{t("agents.none")}</p>
 {/if}
 <!-- 足す欄は、押してから出す -->
-<div class="fbtns addsrc"><button type="button" id="agentAddOpen" aria-expanded={adding} onclick={() => { adding = !adding; problem = ""; }}>＋ {t("agents.addOpen")}</button></div>
+<div class="fbtns addsrc"><button type="button" class="sbtn" id="agentAddOpen" aria-expanded={adding} onclick={() => { adding = !adding; problem = ""; }}>＋ {t("agents.addOpen")}</button></div>
 {#if adding}
 <div class="keyrow">
   <input type="url" id="agentUrl" autocomplete="off" spellcheck="false" placeholder="http://localhost:8110" aria-label={t("agents.url")} bind:value={url}>

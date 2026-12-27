@@ -166,8 +166,8 @@ function renderHead(s: Head): void {
 // 「モデルを設定する」（使えるモデルがないときの知らせの中のボタン）
 $("headWarn").addEventListener("click", (ev) => { if ((ev.target as HTMLElement).closest("#setupBtn")) openSetup(); });
 $("themeBtn").addEventListener("click", toggleTheme);
-$("headSummary").addEventListener("click", (ev) => openPanel("agent", ev.currentTarget as HTMLElement));
-$("settingsBtn").addEventListener("click", (ev) => { closeSide(); openPanel("agent", narrow() ? $("runsBtn") : ev.currentTarget as HTMLElement); });
+$("headSummary").addEventListener("click", (ev) => openPanel("models", ev.currentTarget as HTMLElement));   // モデルの表示を押したら「モデル」
+$("settingsBtn").addEventListener("click", (ev) => { closeSide(); openPanel("display", narrow() ? $("runsBtn") : ev.currentTarget as HTMLElement); });
 
 // ---- 図（流れの図 / 木）とカメラ ----
 // 流れの図は、依頼のエージェントの拡張に並べ方があればそれを、なければ名乗りの graph の一般的な並べ方を使う

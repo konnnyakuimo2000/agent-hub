@@ -87,4 +87,3 @@
   <p class="spend">{t("status.openRunCost")}: <span id="runCostLine">{cost}</span></p>
 {/if}
 {/if}
-<div class="fbtns"><button type="button" id="recheck" onclick={refreshStatus}>{t("status.recheck")}</button></div>
