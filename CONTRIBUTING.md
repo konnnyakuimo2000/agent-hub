@@ -22,7 +22,7 @@ Node.js 20.19+ or 22.12+ (CI uses 22).
 ## Tests
 
 ```sh
-uv run python -m pytest -q          # hub and SDK
+uv run python -m pytest -q          # hub and SDK (also checks the relative links in the Markdown files)
 cd ui
 npx vitest run                      # UI unit tests
 npx svelte-check --threshold error
