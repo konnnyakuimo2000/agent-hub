@@ -338,13 +338,17 @@ function handle(e: UIEvent): void {
 // ---- 調査の開始・答え・一覧 ----
 // liveState（動いている調査の状態: running / paused / ""）と waitingRun（答えを待っている依頼）は、ストアの写し
 let source: EventSource | null = null, waitingRun: string | null = null, liveState = "";
+// 依頼の終わり（run.end など）を受け取った。保存を取り直している間は配信が開いたままなので（run.saved を待つ）、
+// 再生ではそれを「まだ届く」と数えない
+let runOver = false;
+const OVER = new Set(["run.end", "run.error", "run.cancelled"]);
 function showComposer() {
   $("composer").classList.toggle("answer", !!waitingRun);
   $<HTMLTextAreaElement>("input").placeholder = waitingRun ? t("composer.answerPlaceholder")
     : ctx.AGENTS[ctx.runId ? ctx.runAgent : ctx.agentId]?.ui?.placeholder || t("composer.placeholder");
 }
 // 調査が動いている間（再生中も）は、作業記録の上のボタンで一時停止・再開（止めるだけのエージェントは「止める」）
-function busy() { return !waitingRun && (ctx.replay ? queue.length > 0 || !!source : liveState !== ""); }
+function busy() { return !waitingRun && (ctx.replay ? queue.length > 0 || (!!source && !runOver) : liveState !== ""); }
 function paused() { return ctx.replay ? !playing : liveState === "paused"; }
 function updateSend() {
   const stop = busy(), p = paused(), canPause = ctx.replay || caps(ctx.runAgent).includes("pause");
@@ -463,9 +467,9 @@ async function open(id: string, live: boolean, agent?: string, models?: Record<s
   showRunMeta(id, models || RUNS[id]?.models, settings || RUNS[id]?.settings);
   ctx.replay = !live; clock = 0; playing = true; skipped = 0; lastSeen = Date.now();
   setLive(live ? "running" : ""); showMode();
-  waitAnswer(false); openRunId.set(id);
+  waitAnswer(false); openRunId.set(id); runOver = false;
   source = new EventSource(withKey(`/api/runs/${encodeURIComponent(id)}/events`));
-  source.onmessage = (m) => { lastSeen = Date.now(); const e = norm(JSON.parse(m.data)); if (ctx.replay) queue.push(e); else handle(e); };
+  source.onmessage = (m) => { lastSeen = Date.now(); const e = norm(JSON.parse(m.data)); if (OVER.has(e.type)) runOver = true; if (ctx.replay) queue.push(e); else handle(e); };
   // 通信が切れて実行の状況を確かめられないときは、最後に受け取った時刻を出す（EventSource はつなぎ直す）
   source.onerror = () => { if (!ctx.replay && source) showMode(t("mode.disconnected", { time: new Date(lastSeen).toLocaleTimeString(locale()) })); };
   source.onopen = () => showMode();
@@ -484,7 +488,7 @@ function frame(ts: number): void {
       if (at(queue[0]) - clock > 20) { skipped += at(queue[0]) - clock; clock = at(queue[0]); showMode(); }   // 利用者の答えを待った時間などの長い空白は飛ばす
       while (queue.length && at(queue[0]) <= clock) handle(queue.shift()!);
     }
-    if (!queue.length && !source) updateSend();   // 再生し終えたら、送信ボタンに戻す
+    if (!queue.length && (!source || runOver)) updateSend();   // 再生し終えたら、送信ボタンに戻す
   }
   // 何も起きていない画面では描き直しを休む（前は再生が終わっても毎フレーム、線の計算と SVG の書き直しをしていた）
   if (performance.now() < ctx.awakeUntil || ctx.flow?.busy?.() || ctx.extra?.busy?.() || (ctx.replay && playing && queue.length)) {
