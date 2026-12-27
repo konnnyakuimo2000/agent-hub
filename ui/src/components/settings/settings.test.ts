@@ -6,7 +6,7 @@ import { agents, catalog } from "../../stores/state.ts";
 import { closePanel, draftState, headState, initSettings, openPanel, panelOpen, setTab } from "../../panels/settings.ts";
 import { get } from "svelte/store";
 import { loadAgentStatus } from "../../panels/settings.ts";
-import { loadModelStatus } from "../../panels/models.ts";
+import { loadModelStatus, setupOpen } from "../../panels/models.ts";
 import type { AgentInfo, RunSummary } from "../../types/api.ts";
 
 const AGENT: AgentInfo = {
@@ -95,15 +95,17 @@ describe("設定のパネル", () => {
     expect(document.getElementById("runAnswered")!.textContent).toBe("記録なし");
   });
 
-  it("モデルを足すのは、押してから欄を出す（ローカルのサーバーは URL、API は鍵）", async () => {
+  it("モデルを足すのは、押してから欄を出す（ローカルのサーバーは URL、API キーは広い窓）", async () => {
     reply({ keys: [] });
     openPanel("models"); flushSync(); await settle();
     expect(document.getElementById("localUrl")).toBeNull();
     (document.getElementById("srcLocal") as HTMLButtonElement).click(); flushSync();
     expect(document.getElementById("localUrl")).not.toBeNull();
+    expect(get(setupOpen)).toBe(false);
     (document.getElementById("srcKey") as HTMLButtonElement).click(); flushSync();
     expect(document.getElementById("localUrl")).toBeNull();
-    expect(document.getElementById("keyInput")).not.toBeNull();
+    expect(get(setupOpen)).toBe(true);                  // 「モデルを設定する」の窓（ModelSetup.svelte）を開く
+    setupOpen.set(false);
   });
 
   it("エージェントのタブに接続の確認を、モデルのタブに使用量を、畳んで出す", async () => {
@@ -148,10 +150,12 @@ describe("設定のパネル", () => {
 
   it("使えるモデルが 1 つもないときは、チャットの上に足し方を出す（外部の API だけの環境の始め）", () => {
     catalog.set({ ...CATALOG, default: "", models: [] }); flushSync();
-    expect(get(headState)!.warnings[0]).toContain("設定 › モデル");
+    expect(get(headState)!.warnings[0]).toContain("モデルを設定する");
+    expect(get(headState)!.noModel).toBe(true);           // チャットの上に「モデルを設定する」のボタンを出す（app.ts）
     catalog.set({ ...CATALOG, models: [{ ...CATALOG.models[2], available: false }] }); flushSync();
     expect(get(headState)!.warnings[0]).toContain("使えるモデルがまだありません");
     catalog.set(CATALOG); flushSync();
     expect(get(headState)!.warnings.join()).not.toContain("使えるモデルがまだありません");
+    expect(get(headState)!.noModel).toBe(false);
   });
 });

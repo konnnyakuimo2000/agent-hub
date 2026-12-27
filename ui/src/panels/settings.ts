@@ -103,7 +103,7 @@ export const headState = derived([prefs, agents, catalog, agentStatus], ([, , ca
   const noModel = !!cat && cat.available !== false && !(cat.models || []).some((m: { available?: boolean }) => m.available !== false);
   // 同じ文は 1 つにする（エージェントの接続の確認も、モデルがないことを同じ文で知らせることがある）
   const warnings = [...new Set([noModel ? t("head.noModels") : "", connectionProblem(), ...s.warnings, s.external ? t("head.externalWarn") : ""].filter(Boolean))];
-  return { ...s, warnings };
+  return { ...s, warnings, noModel };
 });
 
 // ---- パネルを開く・閉じる ----
@@ -172,6 +172,14 @@ export function saveDefault(): void {
   const saved = clone(S.draft!);
   store.set("agent", saved.agent); store.set("settings:" + saved.agent, saved.settings); store.set("models:" + saved.agent, saved.models);
   closeToChat(); setPrefs(saved, null);
+}
+/** 「このモデルを使う」: どのエージェントでも、すべての役割にこのモデルを使う（このブラウザの既定値に保存） */
+export function useModelEverywhere(id: string): void {
+  const choice = { all: id, roles: {} };
+  for (const a of Object.keys(ctx.AGENTS)) store.set("models:" + a, choice);
+  const agent = P.saved?.agent || store.get<string>("agent", "") || Object.keys(ctx.AGENTS)[0] || "";
+  if (agent) setPrefs(loadSaved(agent), null);
+  if (S.open && S.draft) panel.set({ ...S, draft: { ...clone(S.draft), models: { ...choice } } });
 }
 export function resetDraft(): void {
   editDraft((d) => { d.settings = { preset: "", values: {} }; d.models = emptyChoice(); });

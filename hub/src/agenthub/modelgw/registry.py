@@ -42,6 +42,7 @@ class ModelSpec:
     drop_params: list[str] = field(default_factory=list)   # このモデルが受け付けない項目（temperature など）
     fallbacks: object = None                         # Claude: 断られたときの代わりのモデル（"default" など）
     unavailable: str = ""                            # 使えない理由（鍵がないなど）。空なら使える
+    unmetered: bool = False                          # 値段が分からないまま使うと利用者が了承した外部のモデル（費用を数えない）
 
     def public(self, default: bool = False) -> dict:
         """一覧に出す形（接続先と鍵は出さない）。"""
@@ -49,6 +50,7 @@ class ModelSpec:
                 "provider": self.provider, "upstream_model": self.model, "capabilities": self.capabilities,
                 "context_tokens": self.context_tokens, "max_concurrency": self.max_concurrency, "default": default,
                 "external": self.external, "price": self.price, "available": not self.unavailable,
+                **({"unmetered": True} if self.unmetered else {}),
                 **({"unavailable": self.unavailable} if self.unavailable else {})}
 
     def cost(self, usage: dict) -> float:

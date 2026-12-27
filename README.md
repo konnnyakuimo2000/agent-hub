@@ -45,7 +45,9 @@ docker run -p 8100:8100 -v agent-hub-data:/data agent-hub
 
 Then, in the browser:
 
-1. **Settings › Models**: add a local server (for example `http://localhost:11434/v1` for Ollama) or paste an API key.
+1. **Set up a model** (shown above the chat while there is none, and in Settings › Models): paste an API key and press
+   **Use this model** on one of the suggested models. A local server (for example `http://localhost:11434/v1` for Ollama)
+   is added in Settings › Models.
 2. **Settings › Agent › Add**: enter the URL of an agent (with `--examples`, three example agents are already there).
 3. Type a request.
 
@@ -127,6 +129,13 @@ of those variables is empty, so one file can describe a server that only exists 
 to it fall back to the default model. With no model at all the hub still starts; requests then get a 503 that says how
 to add one. A model that is unavailable (no key, or an external model with no `price`) never becomes the default, and
 the hub never switches to another model on its own.
+
+When an API key is checked, prices and capabilities come from a built-in table (Claude), the provider's own list, or
+OpenRouter's public model list (`https://openrouter.ai/api/v1/models`, read without any key; cached for 6 hours). Set
+`MODEL_PRICE_LOOKUP=off` to skip that request. A model whose price is found nowhere can be added only when the user
+enters a price or ticks "use it without a price"; such a model is shown as "price unknown", its calls are counted as
+unmeasured, and the spending limit cannot stop it. **Use this model** makes the model the hub's default (kept in the
+keys file across restarts) and this browser's choice for every role.
 
 With `AGENT_API_KEY` set, the browser UI sends the key only in the `Authorization` header. `POST /api/session` sets an
 HttpOnly, SameSite=Strict cookie derived from the key; it lets `GET` requests (the event stream, images, files) through

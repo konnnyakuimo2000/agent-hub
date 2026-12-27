@@ -86,7 +86,7 @@ def test_the_gateway_starts_with_no_model_and_explains(tmp_path, monkeypatch):
     assert listed["data"] == [] and listed["default"] == ""
     for model in ("", "default", "role:decide", "role:report"):
         r = c.post("/v1/chat/completions", json={"model": model, "messages": [{"role": "user", "content": "hi"}]})
-        assert r.status_code == 503 and "設定 › モデル" in r.json()["detail"]
+        assert r.status_code == 503 and "モデルを設定する" in r.json()["detail"]
     assert c.get("/health").json() == {"ok": True, "default": "", "models": {}}
     assert sent == []                                      # 研究室の LLM にも、ほかのどこにも送っていない
 

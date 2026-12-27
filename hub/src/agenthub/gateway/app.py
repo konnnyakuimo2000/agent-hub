@@ -365,7 +365,8 @@ def create_app(registry: Registry | None = None, runs_dir: Path | None = None, a
     @app.post("/api/models/keys")
     def api_keys_add(body: dict, authorization: str | None = Header(default=None)) -> dict:
         check_key(authorization)
-        return keys_call("POST", "", {"key": str(body.get("key", "")), "models": body.get("models") or []})
+        return keys_call("POST", "", {"key": str(body.get("key", "")), "models": body.get("models") or [],
+                                       "default": body.get("default") is True})     # 「このモデルを使う」: 窓口の既定にする
 
     # ローカルのサーバー（OpenAI 互換の URL。Ollama・LM Studio など）。外すときは /api/models/keys/{id}
     @app.post("/api/models/local/check")
