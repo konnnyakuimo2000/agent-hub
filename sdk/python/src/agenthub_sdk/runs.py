@@ -113,6 +113,18 @@ class Run:
                 "created": self.created, "events": len(self.recorder.events)}
 
 
+def _paused_or_running(events: list[dict], saved: str) -> str:
+    """残した区切りの後に一時停止・再開を押していたら、それに合わせる（区切りは作業の切れ目でしか残さないので、
+    一時停止中の区切りの後に再開して立ち上げ直すと、一時停止のまま戻っていた。再レビュー P2-1）。
+    イベントは出すたびにファイルへ書くので、最後の run.paused / run.resumed が今の状態。"""
+    for e in reversed(events):
+        if e.get("type") == "run.paused":
+            return "paused"
+        if e.get("type") == "run.resumed":
+            return "running"
+    return saved
+
+
 class StateError(Exception):
     """今の状態ではできない操作（答えを待っていない調査に答えた、など）。"""
 
@@ -196,6 +208,8 @@ class RunManager:
                 recorder = Recorder(r["id"], self._events_path(r["id"]))
                 # イベントは、ファイルに書いたもの（区切りの後に出した分も含む）があればそれを使う
                 recorder.events, recorder.started = self._read_events(r["id"]) or list(r["events"]), r["started"]
+                if status in ("running", "paused"):
+                    status = _paused_or_running(recorder.events, status)
                 run = Run(r["id"], r["request"], r["input"], r["settings"], recorder, r["models"], status=status,
                           question=r["question"] if status == "waiting" else "", created=r["created"],
                           thread_id=r["thread_id"])
