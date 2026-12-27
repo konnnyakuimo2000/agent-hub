@@ -178,6 +178,10 @@ npx svelte-check --threshold error
 npx playwright test                 # UI end-to-end tests (mocked API)
 ```
 
+## Security, privacy and contributing
+
+[SECURITY.md](SECURITY.md) · [PRIVACY.md](PRIVACY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md)
+
 ## License
 
 [Apache License 2.0](LICENSE)
