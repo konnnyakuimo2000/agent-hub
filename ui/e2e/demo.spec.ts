@@ -3,7 +3,6 @@
 //   uv run agent-hub --examples --port 8198 --data <empty folder>
 //   DEMO_HUB=http://127.0.0.1:8198/ui/ DEMO_VIDEO=<output folder> npx playwright test demo --project app
 // Convert the WebM to MP4 with ffmpeg and attach it to a GitHub Release (videos are not committed).
-import { copyFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 declare const process: { env: Record<string, string | undefined> };
@@ -92,5 +91,5 @@ test("README video: from events to tables and files", async ({ page }) => {
 
   const video = page.video()!;
   await page.close();
-  copyFileSync(await video.path(), `${OUT}/agent-hub-demo.webm`);
+  await video.saveAs(`${OUT}/agent-hub-demo.webm`);
 });
