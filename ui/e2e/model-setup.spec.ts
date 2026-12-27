@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { AGENT, CHAT } from "./mock.ts";
 
 const KEY = "sk-ant-api03-TESTKEY-anthropic-1234";
+declare const process: { env: Record<string, string | undefined> };   // Node の型（@types/node）に頼らない（CI の svelte-check）
 const SHOTS = process.env.SETUP_SHOTS || "";           // 画面の写しを残す場所（確かめるときだけ）
 const CHECKED = { provider: "anthropic", provider_title: "Anthropic（Claude）", models: [
   { model: "claude-opus-5-6", title: "Claude Opus 5.6", capabilities: ["json_schema", "vision"], price: { input_per_mtok: 4, output_per_mtok: 20 }, price_source: "public", recommended: true },
