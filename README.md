@@ -123,6 +123,7 @@ Everything can be done in the UI. For deployments, these files and variables are
 | `HUB_ICONS` | A folder with `icon-192.png`, `icon-512.png` and `apple-touch-icon.png`: the icons of the installed app (default: the Agent Hub icons). `HUB_TITLE` also names the installed app |
 | `AGENT_API_KEY` | Require this key for the UI and `/api` (recommended when the hub is reachable from other machines) |
 | `MODEL_GATEWAY_KEY` | Key agents must send to `/v1` (defaults to `AGENT_API_KEY`) |
+| `HUB_TRUST_PROXY_LOGIN` | `1` when the proxy in front already makes people log in (a **private** GitHub Codespaces port): requests through it need no `AGENT_API_KEY`. Never set it behind a proxy anyone can reach (Caddy, a public port) |
 
 In `models.toml`, a model with `requires_env = ["SOME_URL"]` is left out (not loaded, never called, not checked) when any
 of those variables is empty, so one file can describe a server that only exists in some environments. Roles that pointed
