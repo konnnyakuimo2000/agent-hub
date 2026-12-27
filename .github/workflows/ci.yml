@@ -34,6 +34,7 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       - run: npm ci
       - run: npx svelte-check --threshold error
+      - run: npx tsc --noEmit -p .          # plain TypeScript too (app.ts mounts components with typed callbacks)
       - run: npx vitest run
       - run: npm run build
       - run: npx playwright test          # uses the runner's Google Chrome (channel: "chrome"), like local runs
