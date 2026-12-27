@@ -1,6 +1,14 @@
 # Agent Hub
 
-A small, self-hosted web UI for **your own agents** running on **your own models**.
+Give your agent a browser UI. Send progress, tables and files over HTTP and SSE, then inspect the run in Agent Hub.
+Try the bundled Panels demo or connect your own agent.
+
+![The Panels demo: the report on the left, the Sources table drawn from run.panel(...) events, and one source opened](docs/media/panels-demo-sources.png)
+
+*The Panels demo from `uv run agent-hub --examples`. It needs no model or API key: everything on the right comes from
+`run.panel(...)` and `run.artifact(...)` calls in [examples/panels_agent.py](examples/panels_agent.py).*
+
+Agent Hub is a small, self-hosted web UI for **your own agents** running on **your own models**.
 
 - Plug in any agent that speaks a small HTTP + SSE contract ([docs/protocol.md](docs/protocol.md)). Write it in any language,
   or use the Python SDK.
@@ -26,22 +34,29 @@ A small, self-hosted web UI for **your own agents** running on **your own models
 
 ## Quick start
 
-Requirements: Python 3.12+ and [uv](https://docs.astral.sh/uv/), Node.js 20+ (only to build the UI).
+Requirements: Python 3.12+ and [uv](https://docs.astral.sh/uv/), Node.js 20.19+ or 22.12+ (only to build the UI; CI uses 22).
 
 ```sh
 git clone https://github.com/konnnyakuimo2000/agent-hub.git
 cd agent-hub
 uv sync --all-packages
 (cd ui && npm ci && npm run build)          # builds the UI into hub/src/agenthub/ui_dist/
-uv run agent-hub --examples                 # http://localhost:8100/ui/
+uv run agent-hub --examples                 # http://localhost:8100/ui/  (Ctrl+C stops it)
 ```
 
 Or with Docker:
 
 ```sh
 docker build -t agent-hub .
-docker run -p 8100:8100 -v agent-hub-data:/data agent-hub
+docker run -p 127.0.0.1:8100:8100 -v agent-hub-data:/data agent-hub   # only this PC can open it
 ```
+
+The hub has no key by default, so keep it on `127.0.0.1`. Before opening the port to other machines, set
+`AGENT_API_KEY` (see [Configuration](#configuration)).
+
+**No API key needed to look around**: pick **Panels demo** in the menu above the chat and send any request. It pretends to
+research and fills the activity pane (plan, pipeline, sources table, topic tree, numbers, a CSV output). **Echo** answers
+with a model once you set one up, and echoes your request until then.
 
 Then, in the browser:
 
@@ -96,6 +111,16 @@ llm.chat.completions.create(model="role:chat", messages=[{"role": "user", "conte
 ```
 
 The user picks which model plays each role in the UI.
+
+For a view of your own (drawn by your code in a sandboxed iframe), see [examples/plugin_agent](examples/plugin_agent) and
+[docs/plugins.md](docs/plugins.md). Agents in other languages implement the HTTP + SSE contract in
+[docs/protocol.md](docs/protocol.md); the JSON Schemas are in [protocol/](protocol/).
+
+## See it in use
+
+[Research-Agent](https://github.com/konnnyakuimo2000/Research-Agent) is a research agent built on Agent Hub: it searches the
+web and your files, and writes a report whose citation numbers open the page and passage behind each claim. It ships its
+own plugin for the research flow and runs with Docker or in GitHub Codespaces.
 
 ## Repository layout
 

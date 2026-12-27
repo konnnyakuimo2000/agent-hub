@@ -5,6 +5,7 @@
 ui/node_modules
 ui/test-results
 ui/playwright-report
+ui/dist-desktop
 hub/src/agenthub/ui_dist
 hub-data
 runs
