@@ -9,6 +9,8 @@ import type { AgentInfo, UIEvent } from "../types/api.ts";
 import type { HostMessage, PluginAgent, PluginMessage, PluginView } from "../../../plugin-api/index.ts";
 
 type Item = Extract<HostMessage, { type: "batch" }>["items"][number];
+// 枠の代わりに画面が取る画像（アイコンと画像だけ。ほかの API は枠に渡さない）
+const ASSET_PATHS = /^\/api\/(image|favicon)$/;
 export interface PluginHandlers {
   ready(p: PluginHost): void;
   status(text: string): void;
@@ -61,6 +63,7 @@ export class PluginHost {
     this.onMessage = (ev) => {
       if (ev.source !== f.contentWindow || !ev.data || typeof ev.data.type !== "string") return;
       if (ev.data.type === "boot") this.boot();
+      else if (ev.data.type === "asset") this.asset(Number(ev.data.id), String(ev.data.url || ""));
       else this.receive(ev.data as PluginMessage);
     };
     window.addEventListener("message", this.onMessage);
@@ -74,6 +77,19 @@ export class PluginHost {
       if (r.ok) code = await r.text();
     } catch (e) { /* 取れなければ、右の欄は描かない（チャットはそのまま動く） */ }
     if (code) this.frame.contentWindow?.postMessage({ type: "code", code }, "*");
+  }
+  /** 枠の中の画像（/api/image・/api/favicon だけ）を画面が取って、中身（Blob）を渡す。取れなければ空で答える
+   *  （枠は元の住所に戻し、プラグインのいつもの後始末が動く） */
+  private async asset(id: number, url: string): Promise<void> {
+    let blob: Blob | null = null;
+    try {
+      const u = new URL(url), hub = new URL(apiUrl("/"), location.href);
+      if (u.origin === hub.origin && ASSET_PATHS.test(u.pathname)) {
+        const r = await fetch(u.href);
+        if (r.ok && /^image\//.test(r.headers.get("content-type") || "")) blob = await r.blob();
+      }
+    } catch (e) { blob = null; }
+    this.frame.contentWindow?.postMessage({ type: "asset", id, blob }, "*");
   }
   private async receive(m: PluginMessage): Promise<void> {
     switch (m.type) {

@@ -67,6 +67,26 @@ describe("プラグインの橋渡し", () => {
     expect(sent).toEqual([]);
   });
 
+  it("枠の画像（/api/image・/api/favicon）は画面が取って Blob で渡す。ほかの住所・画像でないものは取らない", async () => {
+    const png = new Blob(["x"], { type: "image/png" });
+    const fetchMock = vi.fn(async () => new Response(png, { status: 200, headers: { "content-type": "image/png" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const here = location.origin;
+    fromPlugin({ type: "asset", id: 1, url: `${here}/api/image?run=r&src=a&key=k` }); await tick(); await tick(); await tick();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sent[0]).toMatchObject({ type: "asset", id: 1 });
+    expect(sent[0].blob).toBeInstanceOf(Blob);
+    sent = [];
+    fromPlugin({ type: "asset", id: 2, url: `${here}/api/runs` }); await tick(); await tick();
+    fromPlugin({ type: "asset", id: 3, url: "https://evil.example/api/image?src=a" }); await tick(); await tick();
+    expect(fetchMock).toHaveBeenCalledTimes(1);                // 決めた住所のほかは取らない
+    expect(sent).toEqual([{ type: "asset", id: 2, blob: null }, { type: "asset", id: 3, blob: null }]);
+    sent = [];
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { status: 200, headers: { "content-type": "text/html" } })));
+    fromPlugin({ type: "asset", id: 4, url: `${here}/api/favicon?host=a` }); await tick(); await tick(); await tick();
+    expect(sent).toEqual([{ type: "asset", id: 4, blob: null }]);   // ログインの画面などが返ったら渡さない
+  });
+
   it("プラグインからの知らせを画面へ渡す。ほかの窓からのものは受けない", () => {
     fromPlugin({ type: "status", text: "ページを読んでいる" });
     fromPlugin({ type: "file", name: "a.pdf" });
