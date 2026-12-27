@@ -1,10 +1,10 @@
 // 設定のパネルの状態と操作（.claude/ui-gateway-settings-plan.md）。画面は components/settings/SettingsPanel.svelte。
-// 左の一覧の下の「設定」から、同じページの中で開く（広い画面では右側、狭い画面では全面）。
-// タブ: 調査・モデル・API キー・接続と使用量・表示。履歴の詳細も同じパネルに出す。
+// 左の一覧の下の「設定」から、同じページの中で開く（広い画面では中央のウィンドウ、狭い画面では全面）。
+// 左に項目（一般・モデル・エージェント・使用量と接続）、右にその中身（Codex・Claude Code の設定の形）。履歴の詳細も同じパネルに出す。
 //
-// 値の優先順位: この依頼だけの上書き（oneTime）→ このブラウザの既定値（saved。エージェントごと）→ エージェント・窓口の既定。
-// 「この依頼に適用」は次に送る 1 件だけに効き、送ったら消える。「このブラウザの既定値に保存」は次の依頼から毎回効く。
-// 「標準に戻す」は、名乗りの既定と窓口の既定モデルに戻す（適用か保存で反映）。ブラウザの保存の形は前と同じ
+// 値の優先順位: この依頼だけの上書き（oneTime。履歴の「この設定を使う」）→ このブラウザの既定値（saved。エージェントごと）
+// → エージェント・窓口の既定。パネルで変えた値は、その場でこのブラウザの既定値に保存して次の依頼から効く（適用・保存のボタンはない）。
+// 「標準に戻す」は、名乗りの既定と窓口の既定モデルに戻す。ブラウザの保存の形は前と同じ
 // （settings:<エージェント> = { preset, values }、models:<エージェント> = { all, roles }、agent = エージェント）
 import { derived, writable } from "svelte/store";
 import { api, store } from "../core/api.ts";
@@ -18,9 +18,10 @@ import type { AgentInfo, AgentStatus, Preset, RequestPrefs, RunSummary, SchemaPr
 // 「この設定を使う」で新しい調査の画面にする（app.ts が入れる）
 export const hooks = { startNew() {}, async reloadAgents() {} };   // app.ts が差し替える
 
-// タブは 3 つ: エージェント（設定と接続の確認）・モデル（ローカルか API。足す・使用量も）・表示。run は履歴の詳細
-export type Tab = "agent" | "models" | "display" | "run";
-export const TABS: [Tab, string][] = [["agent", t("tab.agent")], ["models", t("tab.models")], ["display", t("tab.display")]];
+// 項目: 一般（色・言語・知らせ・幅）・モデル（使うモデルと、つないだもの）・エージェント（調べ方と、つないだエージェント）・
+// 使用量と接続。run は履歴の詳細
+export type Tab = "display" | "models" | "agent" | "usage" | "run";
+export const TABS: [Tab, string][] = [["display", t("tab.general")], ["models", t("tab.models")], ["agent", t("tab.agent")], ["usage", t("tab.usage")]];
 export interface PanelState {
   open: boolean;
   tab: Tab;
@@ -102,7 +103,7 @@ export const headState = derived([prefs, agents, catalog, agentStatus], ([, , ca
   // 使えるモデルが 1 つもない（外部の API だけの環境で、まだ足していないなど）: 足し方を知らせる
   const noModel = !!cat && cat.available !== false && !(cat.models || []).some((m: { available?: boolean }) => m.available !== false);
   // 同じ文は 1 つにする（エージェントの接続の確認も、モデルがないことを同じ文で知らせることがある）
-  const warnings = [...new Set([noModel ? t("head.noModels") : "", connectionProblem(), ...s.warnings, s.external ? t("head.externalWarn") : ""].filter(Boolean))];
+  const warnings = [...new Set([noModel ? t("head.noModels") : "", connectionProblem(), ...s.warnings].filter(Boolean))];   // 外部に送ることは、頭の行の印で示す
   return { ...s, warnings, noModel };
 });
 
@@ -110,7 +111,7 @@ export const headState = derived([prefs, agents, catalog, agentStatus], ([, , ca
 let opener: HTMLElement | null = null;
 export function openPanel(which: Tab = "agent", from: HTMLElement | null = null, run: RunSummary | null = null): void {
   opener = from || (typeof document !== "undefined" ? document.activeElement as HTMLElement : null);
-  panel.set({ open: true, tab: run ? "run" : which, run, draft: clone(current()), notice: "" });
+  panel.set({ open: true, tab: run ? "run" : which, run, draft: clone(P.saved || current()), notice: "" });
 }
 export function closePanel(): void {
   if (!S.open) return;
@@ -121,14 +122,21 @@ export function closePanel(): void {
 export const panelOpen = (): boolean => S.open;
 export const setTab = (tab: Tab): void => panel.set({ ...S, tab, notice: "" });
 export const setNotice = (notice: string): void => panel.set({ ...S, notice });
-/** 編集中の値を変える（写しを変えて入れ替えるので、部品が変わったことに気づく） */
+/** 値を変える（写しを変えて入れ替えるので、部品が変わったことに気づく）。変えたらその場でこのブラウザの既定値に保存する */
 export function editDraft(fn: (d: RequestPrefs) => void): void {
   if (!S.draft) return;
   const draft = clone(S.draft); fn(draft); panel.set({ ...S, draft });
+  persist(draft);
+}
+function persist(d: RequestPrefs): void {
+  const saved = clone(d);
+  store.set("agent", saved.agent); store.set("settings:" + saved.agent, saved.settings); store.set("models:" + saved.agent, saved.models);
+  setPrefs(saved, null);
 }
 export const draftState = (): RequestPrefs | null => S.draft;
 
-export function chooseAgent(agent: string): void { panel.set({ ...S, draft: loadSaved(agent), notice: "" }); }
+/** 設定するエージェントを替える（次の依頼のエージェントも同じに。頭の行のメニューと同じ値） */
+export function chooseAgent(agent: string): void { const d = loadSaved(agent); panel.set({ ...S, draft: d, notice: "" }); persist(d); }
 
 // ---- エージェントの切り替え（チャットの頭の行。components/chat/AgentSwitch.svelte） ----
 /** 名前の末尾の版（「My Agent V2.0」→「V2.0」）。なければ空 */
@@ -165,14 +173,6 @@ export function setField(name: string, value: unknown): void {
   });
 }
 
-// 適用・保存したら、チャットに戻って上の要約を変える
-function closeToChat(): void { closePanel(); (typeof document !== "undefined" ? document.getElementById("input") : null)?.focus(); }
-export function applyOnce(): void { const once = { ...clone(S.draft!), label: t("once.label") }; closeToChat(); setPrefs(P.saved, once); }
-export function saveDefault(): void {
-  const saved = clone(S.draft!);
-  store.set("agent", saved.agent); store.set("settings:" + saved.agent, saved.settings); store.set("models:" + saved.agent, saved.models);
-  closeToChat(); setPrefs(saved, null);
-}
 /** 「このモデルを使う」: どのエージェントでも、すべての役割にこのモデルを使う（このブラウザの既定値に保存） */
 export function useModelEverywhere(id: string): void {
   const choice = { all: id, roles: {} };

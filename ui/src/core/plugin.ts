@@ -2,13 +2,15 @@
 // 名乗りに ui.plugin があるエージェントの依頼では、右の欄の図をプラグインが描く。プラグインは sandbox の iframe
 // （allow-scripts と allow-popups だけ。同じ出どころにしないので、画面の鍵・保存した値・ほかの依頼は読めない）で動き、
 // やり取りは postMessage だけ。iframe はエージェントごとに 1 つ作り、依頼を開き直しても使い回す
-import { api, gatewayBase, store } from "./api.ts";
+import { api, apiUrl, gatewayBase, store } from "./api.ts";
 import { lang } from "../i18n/index.ts";
 import { effectiveTheme } from "./theme.ts";
 import type { AgentInfo, UIEvent } from "../types/api.ts";
 import type { HostMessage, PluginAgent, PluginMessage, PluginView } from "../../../plugin-api/index.ts";
 
 type Item = Extract<HostMessage, { type: "batch" }>["items"][number];
+// 枠の代わりに画面が取る画像（アイコンと画像だけ。ほかの API は枠に渡さない）
+const ASSET_PATHS = /^\/api\/(image|favicon)$/;
 export interface PluginHandlers {
   ready(p: PluginHost): void;
   status(text: string): void;
@@ -58,8 +60,36 @@ export class PluginHost {
     f.setAttribute("sandbox", "allow-scripts allow-popups allow-popups-to-escape-sandbox");
     f.src = `${frameUrl()}#agent=${encodeURIComponent(agent.id)}&lang=${lang()}`;
     parent.appendChild(f);
-    this.onMessage = (ev) => { if (ev.source === f.contentWindow && ev.data && typeof ev.data.type === "string") this.receive(ev.data as PluginMessage); };
+    this.onMessage = (ev) => {
+      if (ev.source !== f.contentWindow || !ev.data || typeof ev.data.type !== "string") return;
+      if (ev.data.type === "boot") this.boot();
+      else if (ev.data.type === "asset") this.asset(Number(ev.data.id), String(ev.data.url || ""));
+      else this.receive(ev.data as PluginMessage);
+    };
     window.addEventListener("message", this.onMessage);
+  }
+  /** 枠のページが読み込まれた: プラグインのコードを画面（ゲートウェイと同じ出どころ。cookie が付く）が取って渡す。
+   *  枠は出どころを持たないので、枠から取ると、ログインのある入口（Codespaces の Private のポート）で断られる */
+  private async boot(): Promise<void> {
+    let code = "";
+    try {
+      const r = await fetch(apiUrl(`/plugins/${encodeURIComponent(this.agent.id)}/plugin.js`));
+      if (r.ok) code = await r.text();
+    } catch (e) { /* 取れなければ、右の欄は描かない（チャットはそのまま動く） */ }
+    if (code) this.frame.contentWindow?.postMessage({ type: "code", code }, "*");
+  }
+  /** 枠の中の画像（/api/image・/api/favicon だけ）を画面が取って、中身（Blob）を渡す。取れなければ空で答える
+   *  （枠は元の住所に戻し、プラグインのいつもの後始末が動く） */
+  private async asset(id: number, url: string): Promise<void> {
+    let blob: Blob | null = null;
+    try {
+      const u = new URL(url), hub = new URL(apiUrl("/"), location.href);
+      if (u.origin === hub.origin && ASSET_PATHS.test(u.pathname)) {
+        const r = await fetch(u.href);
+        if (r.ok && /^image\//.test(r.headers.get("content-type") || "")) blob = await r.blob();
+      }
+    } catch (e) { blob = null; }
+    this.frame.contentWindow?.postMessage({ type: "asset", id, blob }, "*");
   }
   private async receive(m: PluginMessage): Promise<void> {
     switch (m.type) {

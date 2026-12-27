@@ -1,4 +1,5 @@
-<!-- 設定の欄（エージェントの名乗りの settings_schema から）。値を変えたら onchange(欄の名前, 値) -->
+<!-- 設定の欄（エージェントの名乗りの settings_schema から）。1 行ずつ: 名前と説明が左、入力が右（真偽は切り替え）。
+     値を変えたら onchange(欄の名前, 値) -->
 <script lang="ts">
   import { t } from "../../i18n/index.ts";
   import { fieldList } from "../../core/schema-form.ts";
@@ -13,10 +14,13 @@
 
 <div class="fields">
   {#each fields as f (f.name)}
-    <div class="frow" class:bool={f.kind === "bool"}>
-      <label for={f.id}>{f.title}{#if !f.isDefault}<i class="chg" title={t("form.changed", { value: JSON.stringify(f.def) })}></i>{/if}</label>
+    <div class="srow frow" class:bool={f.kind === "bool"} class:wide={f.kind === "multi"}>
+      <div class="slabel">
+        <label for={f.id}>{f.title}{#if !f.isDefault}<i class="chg" title={t("form.changed", { value: JSON.stringify(f.def) })}></i>{/if}</label>
+        {#if f.hint}<small>{f.hint}</small>{/if}
+      </div>
       {#if f.kind === "bool"}
-        <input type="checkbox" id={f.id} data-name={f.name} checked={!!f.value} onchange={(e) => onchange(f.name, target(e).checked)}>
+        <input type="checkbox" class="switch" id={f.id} data-name={f.name} checked={!!f.value} onchange={(e) => onchange(f.name, target(e).checked)}>
       {:else if f.kind === "num"}
         <input type="number" id={f.id} data-name={f.name} value={f.value} min={f.min} max={f.max} step={f.step}
           onchange={(e) => onchange(f.name, target(e).value)}>
@@ -34,7 +38,6 @@
       {:else}
         <input type="text" id={f.id} data-name={f.name} value={f.value} onchange={(e) => onchange(f.name, target(e).value)}>
       {/if}
-      {#if f.hint}<small>{f.hint}</small>{/if}
     </div>
   {/each}
 </div>

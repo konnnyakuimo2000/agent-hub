@@ -1,8 +1,8 @@
-<!-- 設定のパネルの「表示」: 色（ライト・ダーク）・言語・ペインの幅を既定に戻す・作業の知らせ（OS の通知） -->
+<!-- 設定のパネルの「一般」: 色（ライト・ダーク）・言語・作業の知らせ（OS の通知）・ペインの幅を既定に戻す。1 行ずつ -->
 <script lang="ts">
   import { LANGS, lang, setLang, t } from "../../i18n/index.ts";
   import type { Lang } from "../../i18n/index.ts";
-  import { panel, setNotice } from "../../panels/settings.ts";
+  import { setNotice } from "../../panels/settings.ts";
   import { resetWidths, widthsText } from "../../panels/layout.ts";
   import { notifyState, setNotify } from "../../panels/notify.ts";
   import { THEMES, setTheme, theme } from "../../core/theme.ts";
@@ -16,35 +16,36 @@
   }
   const NOTE: Record<string, string> = {
     on: t("display.notifyOn"),
-    off: "",
+    off: t("display.notifyNote"),
     denied: t("display.notifyDenied"),
     unsupported: t("display.notifyUnsupported"),
   };
 </script>
 
-{#if $panel.notice}<p class="notice" role="status">{$panel.notice}</p>{/if}
-<div class="rrow"><span id="themeLabel">{t("display.theme")}</span>
-  <div class="seg" role="radiogroup" aria-labelledby="themeLabel">
-    {#each THEMES as id (id)}
-      <button type="button" role="radio" class="segbtn" class:on={$theme === id} aria-checked={$theme === id}
-        data-theme-choice={id} onclick={() => setTheme(id)}>{t(`theme.${id}`)}</button>
-    {/each}
+<div class="sgroup">
+  <div class="srow">
+    <div class="slabel"><span id="themeLabel">{t("display.theme")}</span></div>
+    <div class="seg" role="radiogroup" aria-labelledby="themeLabel">
+      {#each THEMES as id (id)}
+        <button type="button" role="radio" class="segbtn" class:on={$theme === id} aria-checked={$theme === id}
+          data-theme-choice={id} onclick={() => setTheme(id)}>{t(`theme.${id}`)}</button>
+      {/each}
+    </div>
+  </div>
+  <div class="srow">
+    <div class="slabel"><label for="langSelect">{t("display.language")}</label></div>
+    <select id="langSelect" onchange={(e) => setLang((e.currentTarget as HTMLSelectElement).value as Lang)}>
+      {#each LANGS as [id, label] (id)}<option value={id} selected={id === lang()}>{label}</option>{/each}
+    </select>
+  </div>
+  <div class="srow">
+    <div class="slabel"><label for="notifyToggle">{t("display.notifyToggle")}</label>
+      {#if NOTE[$notifyState]}<small>{NOTE[$notifyState]}</small>{/if}</div>
+    <input type="checkbox" class="switch" id="notifyToggle" checked={$notifyState === "on"} disabled={$notifyState === "unsupported"}
+      onchange={toggle}>
+  </div>
+  <div class="srow">
+    <div class="slabel"><span>{t("display.widths")}</span><small>{t("display.widthsNote")} {text}</small></div>
+    <button type="button" class="sbtn" id="resetWidths" onclick={reset}>{t("display.resetWidths")}</button>
   </div>
 </div>
-<label class="rrow"><span>{t("display.language")}</span>
-  <select id="langSelect" onchange={(e) => setLang((e.currentTarget as HTMLSelectElement).value as Lang)}>
-    {#each LANGS as [id, label] (id)}<option value={id} selected={id === lang()}>{label}</option>{/each}
-  </select>
-</label>
-
-<h4>{t("display.widths")}</h4>
-<p class="note">{t("display.widthsNote")}</p>
-<p class="since">{text}</p>
-<div class="fbtns"><button type="button" id="resetWidths" onclick={reset}>{t("display.resetWidths")}</button></div>
-
-<h4>{t("display.notify")}</h4>
-<label class="frow bool"><span>{t("display.notifyToggle")}</span>
-  <input type="checkbox" id="notifyToggle" checked={$notifyState === "on"} disabled={$notifyState === "unsupported"}
-    onchange={toggle}>
-</label>
-{#if NOTE[$notifyState]}<p class="since">{NOTE[$notifyState]}</p>{/if}

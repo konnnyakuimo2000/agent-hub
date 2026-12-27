@@ -1,13 +1,53 @@
 <!doctype html>
 <!-- The page a plugin runs in (src/core/plugin.ts, plugin-api/index.ts). The UI opens it in a sandboxed iframe
-     with #agent=<id>&lang=<en|ja>. It loads the agent's plugin from the hub as a classic script. -->
+     with #agent=<id>&lang=<en|ja>. The UI fetches the agent's plugin from the hub and sends its code here
+     ({type:"code"}); this page runs it as a classic script. The page has no origin of its own (sandbox without
+     allow-same-origin), so requests from it carry no cookies in some browsers: behind a login proxy such as a
+     private GitHub Codespaces port, loading /plugins/<id>/plugin.js or a hub image from here would be turned away. -->
 <html>
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base target="_blank"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark"><base target="_blank"></head>
 <body>
 <script>
-  var p = new URLSearchParams(location.hash.slice(1)), s = document.createElement("script");
-  s.src = "/plugins/" + encodeURIComponent(p.get("agent") || "") + "/plugin.js";
-  document.head.appendChild(s);
+  addEventListener("message", function onCode(ev) {
+    if (ev.source !== parent || !ev.data || ev.data.type !== "code" || typeof ev.data.code !== "string") return;
+    removeEventListener("message", onCode);
+    var s = document.createElement("script");
+    s.src = URL.createObjectURL(new Blob([ev.data.code], { type: "text/javascript" }));
+    document.head.appendChild(s);
+  });
+  // Images from the hub (/api/image, /api/favicon) are fetched by the UI for the same reason, and shown as blob: URLs.
+  // The src is taken off before the browser's own request can fail (a failed image may be dropped by the plugin).
+  var ASSET = /^\/api\/(image|favicon)$/, waiting = {}, seq = 0;
+  function take(img) {
+    var src = img.getAttribute("src");
+    if (!src || img.dataset.hubSrc !== undefined) return;
+    var u; try { u = new URL(src, location.href); } catch (e) { return; }
+    if (u.host !== location.host || !ASSET.test(u.pathname)) return;
+    img.dataset.hubSrc = u.href; img.removeAttribute("src");
+    var id = ++seq; waiting[id] = img;
+    parent.postMessage({ type: "asset", id: id, url: u.href }, "*");
+  }
+  function scan(node) {
+    if (node.nodeType !== 1) return;
+    if (node.tagName === "IMG") take(node);
+    var list = node.querySelectorAll ? node.querySelectorAll("img[src]") : [];
+    for (var i = 0; i < list.length; i++) take(list[i]);
+  }
+  new MutationObserver(function (records) {
+    records.forEach(function (r) {
+      if (r.type === "attributes") { if (r.target.tagName === "IMG" && r.target.dataset.hubSrc === undefined) take(r.target); }
+      else r.addedNodes.forEach(scan);
+    });
+  }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
+  addEventListener("message", function (ev) {
+    if (ev.source !== parent || !ev.data || ev.data.type !== "asset") return;
+    var img = waiting[ev.data.id]; delete waiting[ev.data.id];
+    if (!img) return;
+    // Got it: show the bytes. Not got: put the address back, so the plugin's usual fallback (letter, drop) runs
+    img.src = ev.data.blob ? URL.createObjectURL(ev.data.blob) : img.dataset.hubSrc;
+  });
+  parent.postMessage({ type: "boot" }, "*");
 </script>
 </body>
 </html>

@@ -85,19 +85,20 @@
 {:else if loadError}
   <p class="ngline"><i class="dot ng"></i>{loadError}</p>
 {:else if list.length}
-  <ul class="sources">
+  <div class="slist sources">
     {#each list as k (k.id)}
-      <li><span class="sname">{k.provider_title}</span>
-        <span class="smeta mono">{k.base_url || ""}{k.base_url && k.key ? " · " : ""}{k.key}</span>
-        <span class="smodels">{k.models.map((m: any) => m.title).join(t("list.sep"))}</span>
-        <button type="button" class="linkbtn" data-remove={k.id} onclick={() => remove(k)}>{t("attach.remove")}</button></li>
+      <div class="srow">
+        <div class="slabel"><span class="sname">{k.provider_title}<span class="smeta mono">{k.base_url || ""}{k.base_url && k.key ? " · " : ""}{k.key}</span></span>
+          <small class="smodels">{k.models.map((m: any) => m.title).join(t("list.sep"))}</small></div>
+        <button type="button" class="linkbtn" data-remove={k.id} onclick={() => remove(k)}>{t("attach.remove")}</button>
+      </div>
     {/each}
-  </ul>
+  </div>
 {/if}
 <div class="fbtns addsrc" role="group" aria-label={t("models.add")}>
-  <button type="button" id="srcLocal" class:on={source === "local"} aria-pressed={source === "local"} onclick={() => choose("local")}>＋ {t("local.title")}</button>
+  <button type="button" class="sbtn" id="srcLocal" class:on={source === "local"} aria-pressed={source === "local"} onclick={() => choose("local")}>＋ {t("local.title")}</button>
   <!-- API キーは広い窓（components/ModelSetup.svelte）で、貼ってモデルを選ぶだけにする -->
-  <button type="button" id="srcKey" class="primary" onclick={() => { source = null; openSetup(); }}>＋ {t("keys.apiKey")}</button>
+  <button type="button" id="srcKey" class="sbtn primary" onclick={() => { source = null; openSetup(); }}>＋ {t("keys.apiKey")}</button>
 </div>
 {#if message}<p class="notice" role="status">{message}</p>{/if}
 {#if problem}<p class="notice warn" role="alert">{problem}</p>{/if}

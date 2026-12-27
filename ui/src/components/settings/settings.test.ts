@@ -33,6 +33,7 @@ const settle = () => new Promise((r) => setTimeout(r, 0)).then(() => flushSync()
 let app: ReturnType<typeof mount>;
 beforeEach(() => {
   document.body.innerHTML = `<textarea id="input"></textarea><div id="root"></div>`;
+  localStorage.clear();                                  // 変えた値はその場で保存されるので、前のテストの値を持ち越さない
   window.matchMedia ||= ((q: string) => ({ matches: false, media: q })) as any;   // jsdom にはない
   reply({ agent: "research", ok: true, checks: {} });
   agents.set({ research: AGENT });
@@ -108,9 +109,10 @@ describe("設定のパネル", () => {
     setupOpen.set(false);
   });
 
-  it("エージェントのタブに接続の確認を、モデルのタブに使用量を、畳んで出す", async () => {
-    openPanel("agent"); flushSync();
-    expect(document.querySelector("#agentChecks")!.hasAttribute("open")).toBe(false);
+  it("「使用量と接続」に、エージェントの接続の確認とモデルの使用量を出す", async () => {
+    openPanel("usage"); flushSync();
+    expect(document.querySelector("#agentChecks")).not.toBeNull();
+    expect(document.querySelector("#usage")).not.toBeNull();
     reply({ agent: "research", ok: true, model: "qwen", checks: {
       llm: { title: "既定モデルの一覧 API", ok: true, seconds: 0.2 },
       search: { title: "検索（SearXNG の healthz）", ok: false, error: "ConnectError", hint: "検索につながらない" } } });
@@ -118,7 +120,6 @@ describe("設定のパネル", () => {
     expect(body().textContent).toContain("検索（SearXNG の healthz）");
     expect(body().textContent).toContain("ConnectError");
     expect(body().textContent).toContain("0.2 秒で応答");
-    setTab("models"); flushSync();
     reply({ detail: "応答なし" }, false);
     await loadModelStatus(); flushSync();
     expect(body().textContent).toContain("モデルの窓口につながらない");
@@ -128,15 +129,35 @@ describe("設定のパネル", () => {
     expect(body().textContent).toContain("未計測 1 件（費用に含まない）");
     expect(body().textContent).toContain("上限到達後に有料呼び出しを停止");
     expect(body().textContent).toContain("1 日 $5.00");
-    expect(document.querySelector("#usage summary")!.textContent).toContain("今日 $0.02");
+    expect(document.querySelector("#usageToday")!.textContent).toContain("今日 $0.02");
   });
 
-  it("タブを変えても、パネルは開いたまま", () => {
+  it("項目を変えても、パネルは開いたまま。項目は左に一般・モデル・エージェント・使用量と接続", () => {
     openPanel("agent"); flushSync();
     setTab("display"); flushSync();
     expect(body().textContent).toContain("幅を既定に戻す");
     expect(document.querySelector('[data-tab="display"]')!.getAttribute("aria-selected")).toBe("true");
-    expect([...document.querySelectorAll("#setTabs [role=tab]")].map((b) => b.textContent)).toEqual(["エージェント", "モデル", "表示"]);
+    expect(document.querySelector(".setmain h3")!.textContent).toBe("一般");
+    expect([...document.querySelectorAll("#setTabs [role=tab]")].map((b) => b.textContent!.trim())).toEqual(["一般", "モデル", "エージェント", "使用量と接続"]);
+  });
+
+  it("変えた値はその場で保存され、次の依頼に効く（適用・保存のボタンはない）", () => {
+    openPanel("models"); flushSync();
+    expect(document.getElementById("applyOnce")).toBeNull();
+    expect(document.getElementById("saveDefault")).toBeNull();
+    (document.querySelector('.opt[data-all="text"]') as HTMLButtonElement).click(); flushSync();   // 画像の役割に使えないので押せない
+    expect(JSON.parse(localStorage.getItem("models:research") || "null")).toBeNull();
+    (document.querySelector('.opt[data-all="lab"]') as HTMLButtonElement).click(); flushSync();
+    expect(JSON.parse(localStorage.getItem("models:research")!)).toEqual({ all: "lab", roles: {} });
+    expect(document.querySelector('.opt[data-all="lab"]')!.getAttribute("aria-checked")).toBe("true");
+    expect(get(headState)!.models).toBe("LAB");                                 // チャットの上にもすぐ映る
+    setTab("agent"); flushSync();
+    (document.querySelector('.pre[data-p="quick"]') as HTMLButtonElement).click(); flushSync();
+    expect(JSON.parse(localStorage.getItem("settings:research")!).values).toMatchObject({ max_seconds: 420, max_pages: 6 });
+    expect(get(headState)!.preset).toBe("すばやく");
+    (document.getElementById("resetStd") as HTMLButtonElement).click(); flushSync();
+    expect(JSON.parse(localStorage.getItem("settings:research")!).values).toEqual({});
+    expect(get(headState)!.preset).toBe("標準");
   });
 
   it("表示のタブで色を選ぶと、<html> の data-theme と保存が変わる", () => {
