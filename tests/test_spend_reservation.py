@@ -1,0 +1,90 @@
+"""全体レビュー P2-2: 費用の上限を、送る前の見込みの予約で守る。
+
+前は「使用済みが上限以上か」だけを見ていたので、別々の調査が同時に送ると、また最後の 1 回が大きいと、上限を超えた。
+使用量が返らない呼び出しの分も上限に入っていなかった。上流は偽物（tests/test_review_cost.py の Upstream）。
+"""
+
+from __future__ import annotations
+
+import threading
+
+import httpx
+
+from agenthub.modelgw.registry import ModelSpec
+from agenthub.modelgw.spend import Spend, estimate_usd
+from tests.test_review_cost import COST, Upstream, gateway, paid
+
+LONG = "あ" * 1000                     # 偽の上流は入力 1000 トークンと答えるので、見込みも 1000 トークン以上になる長さ
+
+
+def ask(c, budget="r1", stream=False, max_tokens=500, content=LONG):
+    body = {"model": "paid", "messages": [{"role": "user", "content": content}], "stream": stream}
+    if max_tokens:
+        body["max_tokens"] = max_tokens
+    return c.post("/v1/chat/completions", headers={"X-Model-Budget": budget}, json=body)
+
+
+def test_the_estimate_counts_characters_images_and_the_output_cap():
+    spec = paid()
+    msgs = [{"role": "user", "content": [{"type": "text", "text": "abc"}, {"type": "image_url", "image_url": {"url": "data:"}}]}]
+    assert estimate_usd(spec, {"max_tokens": 100}, msgs) == spec.cost({"prompt_tokens": 3 + 8 + 2000, "completion_tokens": 100})
+    assert estimate_usd(spec, {}, msgs) == spec.cost({"prompt_tokens": 2011, "completion_tokens": spec.max_tokens})
+    free = ModelSpec("lab", "LAB", "openai", "http://lab.test/v1", "k", "qwen", ["json_schema"], 4)
+    assert estimate_usd(free, {}, msgs) == 0
+
+
+def test_the_daily_limit_holds_when_different_runs_send_at_once():
+    up = Upstream(delay=0.3)
+    c = gateway(up, [paid(concurrency=4)], limits={"daily_usd": 0.03})
+    codes = []
+    threads = [threading.Thread(target=lambda i=i: codes.append(ask(c, budget=f"r{i}").status_code)) for i in range(3)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    assert sorted(codes) == [200, 200, 402]                            # 前は 3 件とも通って 0.042 ドルになった
+    spend = c.get("/v1/usage").json()["spend"]
+    assert spend["today_usd"] == round(2 * COST, 6) <= 0.03 and spend["reserved_usd"] == 0
+
+
+def test_the_last_call_is_refused_if_it_could_cross_the_limit():
+    c = gateway(Upstream(), [paid()], limits={"run_usd": 0.02})
+    assert ask(c).status_code == 200                                    # 使用済み 0.014
+    r = ask(c)                                                          # 見込み 0.014 を足すと 0.028 > 0.02
+    assert r.status_code == 402 and "超えるおそれ" in r.json()["error"]["message"]
+    assert c.get("/v1/usage/runs/r1").json()["usd"] == round(COST, 6)
+
+
+def test_without_an_output_cap_the_model_setting_is_assumed():
+    c = gateway(Upstream(), [paid()], limits={"run_usd": 0.1})
+    assert ask(c, max_tokens=None, content="hi").status_code == 402     # 16000 トークン × 20 ドル = 0.32 ドルの見込み
+    assert ask(c, max_tokens=500, content="hi").status_code == 200
+
+
+def test_unmeasured_calls_count_their_estimate_toward_the_limit():
+    c = gateway(Upstream(usage=False), [paid()], limits={"run_usd": 0.02})
+    assert ask(c, stream=True).status_code == 200                       # 使用量が返らない（見込み 0.014 を数える）
+    r = ask(c, stream=True)
+    assert r.status_code == 402
+    spend = c.get("/v1/usage").json()["spend"]
+    assert spend["today_usd"] == 0 and spend["estimated_today_usd"] > 0.014 and spend["reserved_usd"] == 0
+    assert c.get("/v1/usage/runs/r1").json()["estimated_usd"] > 0.014
+
+
+def test_a_failed_call_gives_its_reservation_back():
+    fail = lambda request: httpx.Response(400, json={"error": {"message": "bad"}})   # noqa: E731（やり直さない失敗）
+    c = gateway(fail, [paid()], limits={"daily_usd": 0.02})
+    assert ask(c).status_code >= 400
+    assert c.get("/v1/usage").json()["spend"]["reserved_usd"] == 0
+    assert ask(c).status_code != 402                                    # 予約が残っていれば、ここで断られる
+
+
+def test_reservations_are_counted_until_released():
+    s = Spend({"daily_usd": 1.0})
+    reason, a = s.reserve("r1", 0.6)
+    assert not reason
+    reason, b = s.reserve("r2", 0.6)
+    assert "超えるおそれ" in reason and b is None
+    s.release(a)
+    s.release(a)                                                        # 二度外しても大丈夫
+    assert s.reserve("r2", 0.6)[1] is not None

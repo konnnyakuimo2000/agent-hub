@@ -52,7 +52,7 @@ from agenthub.modelgw.anthropic_provider import AnthropicChat, UnsupportedReques
 from agenthub.modelgw.calllog import PARAMS, CallLog, output_format, plain_messages
 from agenthub.modelgw.keys import PROVIDERS, KeyProblem, KeyStore, PublicPrices, clean_choice, list_local_models, list_models as list_key_models
 from agenthub.modelgw.registry import ModelSpec, Usage, load_catalog, pick_default
-from agenthub.modelgw.spend import Spend
+from agenthub.modelgw.spend import Spend, estimate_usd
 
 log = logging.getLogger(__name__)
 
@@ -216,7 +216,7 @@ def create_app(models_path: Path | None = None, specs: list[ModelSpec] | None = 
     def record(call: tuple, model: Model, body: dict, messages: list, started: float, text: str | None = None,
                error: str = "", usage: object = None, upstream: str = "") -> None:
         """調査の id がある呼び出しの、送った全文と応答を残す（calllog.py）。"""
-        budget, role = call
+        budget, role = call[:2]
         if not budget:
             return
         calls.add(budget, {
@@ -228,7 +228,7 @@ def create_app(models_path: Path | None = None, specs: list[ModelSpec] | None = 
             if usage is not None else None})
 
     def track(model: Model, started: float, waited: float, usage: object, budget: str | None,
-              role: str = "", upstream: str = "") -> float:
+              role: str = "", upstream: str = "", ticket: int | None = None) -> float:
         """使用量を足し、この呼び出しの費用（ドル）を返す。値段のあるモデルで使用量が返らなければ「未計測」に数える。
         応答したモデル（upstream は上流が応答に書いたモデル名。なければ設定の名前）も、調査・役割ごとに残す。"""
         spend.answered(budget, role, model.spec.id, upstream or model.spec.model)
@@ -237,7 +237,7 @@ def create_app(models_path: Path | None = None, specs: list[ModelSpec] | None = 
         if (model.spec.price and usage is None) or model.spec.unmetered:     # 値段なしで使うモデルも「費用を測れない」に数える
             with model.usage.lock:
                 model.usage.unmeasured += 1
-            spend.add_unmeasured(model.spec.id, budget)
+            spend.add_unmeasured(model.spec.id, budget, spend.reserved(ticket) if usage is None else 0.0)
         with model.usage.lock:
             model.usage.calls += 1
             model.usage.seconds += time.perf_counter() - started
@@ -402,16 +402,33 @@ def create_app(models_path: Path | None = None, specs: list[ModelSpec] | None = 
             raise
 
     def send(model: Model, body: dict, messages: list[dict], call: tuple, release: Once):
-        """送る直前に予算を判定して送る。call は（調査の id、役割）。release（調査ごとの鍵を放す）は、費用を記録した後に呼ぶ
+        """送る直前に費用の見込みを予約して（上限を超えるおそれがあれば断って）送る。call は（調査の id、役割）。
+        release（予約を外し、調査ごとの鍵を放す）は、費用を記録した後に呼ぶ
         （ストリームは流し終えた後。ストリームでない呼び出しは、成功・失敗のどちらでも最後に）。"""
         x_model_budget, role = call
+        ticket = None
         if model.spec.price:
-            reason = spend.refusal(x_model_budget)
+            # 最大の費用の見込みを予約する。使用済み＋ほかの予約＋見込みが上限を超えるなら送らない（spend.py）
+            reason, ticket = spend.reserve(x_model_budget, estimate_usd(model.spec, body, messages))
             if reason:
                 with model.usage.lock:
                     model.usage.refused += 1
                 release()
                 return refuse(402, reason, model, "budget_exceeded")
+        unlock = release
+
+        def release() -> None:                          # 予約を外してから、同じ調査の次の呼び出しを通す
+            spend.release(ticket)
+            unlock()
+        call = (x_model_budget, role, ticket)
+        try:
+            return deliver(model, body, messages, call, release)
+        except BaseException:
+            release()
+            raise
+
+    def deliver(model: Model, body: dict, messages: list[dict], call: tuple, release):
+        x_model_budget, role, ticket = call
         kwargs = {k: v for k, v in body.items() if k in SDK_PARAMS and k not in model.spec.drop_params}
         if body.get("stream") and model.spec.price and model.spec.provider != "anthropic":
             # OpenAI 互換の上流は、頼んだときだけストリームの最後に使用量を返す（頼まないと費用が 0 ドルになっていた）
@@ -438,7 +455,7 @@ def create_app(models_path: Path | None = None, specs: list[ModelSpec] | None = 
                 finally:
                     with model.usage.lock:
                         model.usage.active -= 1
-                cost = track(model, started, waited, r.usage, x_model_budget, role, getattr(r, "model", "") or "")
+                cost = track(model, started, waited, r.usage, x_model_budget, role, getattr(r, "model", "") or "", ticket)
                 msg = r.choices[0].message if r.choices else None
                 record(call, model, body, messages, started, text=getattr(msg, "content", None) or "", usage=r.usage,
                        upstream=getattr(r, "model", "") or "")
@@ -449,7 +466,7 @@ def create_app(models_path: Path | None = None, specs: list[ModelSpec] | None = 
         return stream(model, body, messages, kwargs, started, call, release)
 
     def stream(model: Model, body: dict, messages: list[dict], kwargs: dict, started: float, call: tuple, release):
-        budget, role = call
+        budget, role, ticket = call
         waited = [0.0]
         chunks = model.llm.stream_chunks(messages, on_wait=lambda s: waited.__setitem__(0, waited[0] + s), **kwargs)
         try:
@@ -493,7 +510,7 @@ def create_app(models_path: Path | None = None, specs: list[ModelSpec] | None = 
                 with model.usage.lock:
                     model.usage.active -= 1
                 try:
-                    track(model, started, waited[0], usage, budget, role, upstream)
+                    track(model, started, waited[0], usage, budget, role, upstream, ticket)
                     if broke:
                         spend.answered(budget, role, model.spec.id, "", ok=False)
                     record(call, model, body, messages, started, text="".join(parts), error=error, usage=usage,
