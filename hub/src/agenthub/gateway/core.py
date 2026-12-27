@@ -242,7 +242,15 @@ class Gateway:
                 feed.add(e)
             self.feeds[rec["id"]] = feed
             self._ensure_relay(rec["id"])
-        if self.store.listing(1000, (FINISHING,), hidden=True):
+        saving = self.store.listing(1000, (FINISHING,), hidden=True)
+        for rec in saving:
+            # 保存を待っている依頼も、記録を配信に入れて開いておく（開いている画面が保存できたこと（run.saved）を受け取る）
+            if rec["id"] not in self.feeds:
+                feed = Feed()
+                for e in self.store.events(rec["id"]):
+                    feed.add(e)
+                self.feeds[rec["id"]] = feed
+        if saving:
             threading.Thread(target=self.retry_results, daemon=True, name="result-retry").start()
         if self.store.pending_logs():
             threading.Thread(target=self.retry_log_deletes, daemon=True, name="log-delete-retry").start()
@@ -427,6 +435,7 @@ class Gateway:
                 return False
             self._mark_saved(run_id)                     # 印を足してから完了にする（完了と見えたら、印もある）
             self.store.update(run_id, status="done")
+            self._close_feed(run_id)
             return True
         finally:
             with self._lock:
@@ -472,12 +481,19 @@ class Gateway:
 
     def _finish(self, run_id: str, client: AgentClient, rec: dict, feed: Feed) -> None:
         current = self.store.get(run_id) or {}
-        if current.get("status") == FINISHING:
+        if current.get("status") == FINISHING and not self._save_result(run_id, client, current):
             # 保存できなければ「保存中」のまま残り、見張りと起動のときに取り直す（前は一度失敗すると、一覧は完了なのに
-            # 結果 API が 404 のままだった。再レビュー 5）
-            self._save_result(run_id, client, current)
-        feed.finish()
-        self._finished_at[run_id] = time.time()
+            # 結果 API が 404 のままだった。再レビュー 5）。配信は開いたままにして、取り直して保存できたときに
+            # run.saved を足してから閉じる（前はここで閉じたので、開いている画面には保存できたことが届かなかった。再レビュー P2-2）
+            return
+        self._close_feed(run_id)
+
+    def _close_feed(self, run_id: str) -> None:
+        """配信を閉じる（購読している画面に終わりを知らせる）。閉じた配信は FEED_KEEP_SECONDS 後に片付ける。"""
+        feed = self.feeds.get(run_id)
+        if feed is not None and not feed.finished:
+            feed.finish()
+            self._finished_at[run_id] = time.time()
 
     def _prune(self) -> None:
         now = time.time()
