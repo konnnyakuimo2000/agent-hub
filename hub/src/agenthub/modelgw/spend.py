@@ -10,7 +10,8 @@
   この見込みが上限を超えるなら送らない。応答の後に予約を外し、実際の費用を足す（release・add）。別々の調査が
   同時に送っても、最後の 1 回が大きくても、日ごと・調査ごとの上限を超えない（全体レビュー P2-2）。
   見込みは多めに取る: 入力は文字数をトークン数とみなし、出力は依頼の max_tokens（なければモデルの設定の max_tokens）
-  まで出るとみなす。そのため上限の近くでは、実際には収まる呼び出しも断ることがある。
+  まで出るとみなす。上限の近くで収まらないときは、その呼び出しの出力の上限を、残りに収まる量まで縮めて送る
+  （fit_output。MIN_OUTPUT_TOKENS より少なくなるなら断る）。予算をほぼ使い切れるが、上限の近くでは長い出力が途中で切れる。
   例外: OpenAI 互換の上流は、依頼に出力の上限がなければ設定の max_tokens を超えて書くことがある（その分は応答の後に足す）
 - 使用量が返らなかった呼び出しは「未計測」として数える（0 ドルの呼び出しと区別する）。その見込みの額は
   「未計測の見込み」（estimated）として上限の判定に入れる（今日の費用 today_usd には入れない）
@@ -29,6 +30,7 @@ log = logging.getLogger(__name__)
 
 KEEP_RUNS = 500     # 覚えておく調査の数（古いものから忘れる）
 IMAGE_TOKENS = 2000  # 画像 1 枚の入力の見込み（トークン）
+MIN_OUTPUT_TOKENS = 1024   # 上限の近くで出力の上限を縮めるとき、これより少なくはしない（少なすぎる答えは役に立たない）
 
 
 def estimate_usd(spec, body: dict, messages: list) -> float:
@@ -37,6 +39,40 @@ def estimate_usd(spec, body: dict, messages: list) -> float:
     出力は依頼の max_completion_tokens・max_tokens、なければモデルの設定の max_tokens まで出るとみなす。"""
     if not spec.price:
         return 0.0
+    return spec.cost({"prompt_tokens": input_tokens(body, messages), "completion_tokens": output_cap(spec, body)})
+
+
+def output_cap(spec, body: dict) -> int:
+    return int(body.get("max_completion_tokens") or body.get("max_tokens") or spec.max_tokens)
+
+
+def cap_key(spec, body: dict) -> str | None:
+    """出力の上限を書く項目の名前。依頼に書いてあればその項目。OpenAI の推論モデルは max_tokens を受け付けないので
+    max_completion_tokens。そのモデルが受け付けない項目なら None（縮められない）。"""
+    if "max_completion_tokens" in body:
+        key = "max_completion_tokens"
+    elif "max_tokens" in body or spec.provider == "anthropic":
+        key = "max_tokens"
+    else:
+        key = "max_completion_tokens" if "api.openai.com" in (spec.base_url or "") else "max_tokens"
+    return None if key in (spec.drop_params or []) else key
+
+
+def fit_output(spec, body: dict, messages: list, room: float | None) -> dict | None:
+    """残りの予算 room（ドル）に収まるように出力の上限を縮めた依頼。縮めても MIN_OUTPUT_TOKENS に届かない、
+    縮める必要がない、縮められないなら None。"""
+    per_token = float((spec.price or {}).get("output_per_mtok", 0)) / 1_000_000
+    key = cap_key(spec, body)
+    if room is None or per_token <= 0 or not key:
+        return None
+    fits = int((room - spec.cost({"prompt_tokens": input_tokens(body, messages)})) / per_token)
+    if fits < MIN_OUTPUT_TOKENS or fits >= output_cap(spec, body):
+        return None
+    return {**{k: v for k, v in body.items() if k not in ("max_tokens", "max_completion_tokens")}, key: fits}
+
+
+def input_tokens(body: dict, messages: list) -> int:
+    """入力のトークン数の多めの見込み（文字数。画像は 1 枚 IMAGE_TOKENS）。"""
     chars, images = 0, 0
     for m in messages:
         c = m.get("content") if isinstance(m, dict) else None
@@ -54,8 +90,7 @@ def estimate_usd(spec, body: dict, messages: list) -> float:
     for k in ("tools", "response_format"):                       # 形式の指定も入力に入る
         if body.get(k):
             chars += len(json.dumps(body[k], ensure_ascii=False))
-    out = int(body.get("max_completion_tokens") or body.get("max_tokens") or spec.max_tokens)
-    return spec.cost({"prompt_tokens": chars + images * IMAGE_TOKENS, "completion_tokens": out})
+    return chars + images * IMAGE_TOKENS
 
 
 def today() -> str:
@@ -149,6 +184,20 @@ class Spend:
             self._ticket += 1
             self.pending[self._ticket] = (budget, estimate)
             return "", self._ticket
+
+    def room(self, budget: str | None) -> float | None:
+        """上限までの残り（ドル。送っている呼び出しの予約を引く）。上限がなければ None。"""
+        with self.lock:
+            self._roll()
+            held = sum(usd for _, usd in self.pending.values())
+            rooms = []
+            if self.limits.get("daily_usd"):
+                rooms.append(self.limits["daily_usd"] - sum(self.daily.values()) - self.estimated - held)
+            if budget and self.limits.get("run_usd"):
+                r = self.runs.get(budget, {})
+                rooms.append(self.limits["run_usd"] - r.get("usd", 0.0) - r.get("estimated", 0.0)
+                             - sum(usd for b, usd in self.pending.values() if b == budget))
+            return min(rooms) if rooms else None
 
     def release(self, ticket: int | None) -> None:
         """予約を外す（応答の後。何度呼んでもよい）。"""

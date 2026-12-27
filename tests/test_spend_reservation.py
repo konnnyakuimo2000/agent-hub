@@ -55,10 +55,32 @@ def test_the_last_call_is_refused_if_it_could_cross_the_limit():
     assert c.get("/v1/usage/runs/r1").json()["usd"] == round(COST, 6)
 
 
-def test_without_an_output_cap_the_model_setting_is_assumed():
-    c = gateway(Upstream(), [paid()], limits={"run_usd": 0.1})
-    assert ask(c, max_tokens=None, content="hi").status_code == 402     # 16000 トークン × 20 ドル = 0.32 ドルの見込み
-    assert ask(c, max_tokens=500, content="hi").status_code == 200
+def test_near_the_limit_the_output_cap_shrinks_to_what_is_left():
+    up = Upstream()
+    c = gateway(up, [paid()], limits={"run_usd": 0.1})
+    assert ask(c, max_tokens=None, content="hi").status_code == 200     # 16000 トークン（0.32 ドル）は入らないので縮める
+    left = 0.1 - (2 + 8) * 4.0 / 1e6
+    assert up.requests[-1]["max_tokens"] == int(left / (20.0 / 1e6))    # 残りに収まる出力（約 5000 トークン）
+    assert ask(c, max_tokens=500, content="hi").status_code == 200      # 収まる依頼はそのまま
+    assert up.requests[-1]["max_tokens"] == 500
+
+
+def test_openai_gets_max_completion_tokens_and_too_little_room_is_refused():
+    up = Upstream()
+    spec = paid()
+    spec.base_url = "https://api.openai.com/v1"
+    c = gateway(up, [spec], limits={"run_usd": 0.1})
+    assert ask(c, max_tokens=None, content="hi").status_code == 200
+    assert "max_tokens" not in up.requests[-1] and up.requests[-1]["max_completion_tokens"] > 1024
+    c = gateway(Upstream(), [paid()], limits={"run_usd": 0.02})          # 残り 0.02 ドル = 1000 トークンに足りない
+    assert ask(c, max_tokens=None, content="hi").status_code == 402
+
+
+def test_a_model_that_takes_no_output_cap_is_refused_instead_of_shrunk():
+    spec = paid()
+    spec.drop_params = ["max_tokens"]
+    c = gateway(Upstream(), [spec], limits={"run_usd": 0.1})
+    assert ask(c, max_tokens=None, content="hi").status_code == 402
 
 
 def test_unmeasured_calls_count_their_estimate_toward_the_limit():
