@@ -32,7 +32,7 @@ import { GraphFlow, TaskGraphFlow } from "./views/flow.ts";
 import { PanelsView } from "./views/panels.ts";
 import { chatAgent, chatFile, resetChat, runMeta, setEmpty, now } from "./panels/chat.ts";
 import { closeDetails, showDetails } from "./panels/details.ts";
-import { answeredMeta, fmtUsd, loadModels, modelMeta } from "./panels/models.ts";
+import { answeredMeta, fmtUsd, loadModels, modelMeta, openSetup } from "./panels/models.ts";
 import { consumeOneTime, followAgent, headState, hooks as setHooks, initSettings, loadAgentStatus, openPanel,
   panelOpen, requestBody, rerunSettings, settingsMeta, summary, switchable, versionTag } from "./panels/settings.ts";
 import { initLayout, showPane } from "./panels/layout.ts";
@@ -47,6 +47,7 @@ import AgentSwitch from "./components/chat/AgentSwitch.svelte";
 import Attachments from "./components/chat/Attachments.svelte";
 import UpdateNotice from "./components/UpdateNotice.svelte";
 import KeyDialog from "./components/KeyDialog.svelte";
+import ModelSetup from "./components/ModelSetup.svelte";
 import ConnectDialog from "./components/ConnectDialog.svelte";
 import { initApi } from "./core/api.ts";
 import { DESKTOP } from "./core/desktop.ts";
@@ -56,7 +57,7 @@ import { notifyFor } from "./panels/notify.ts";
 import type { AgentInfo, AgentsReply, RunSummary, SettingsValues, UIEvent } from "./types/api.ts";
 
 /** チャットの上の行（panels/settings.ts の headState） */
-type Head = { agent: string; preset: string; models: string; oneTime: string; external: boolean; warnings: string[] } | null;
+type Head = { agent: string; preset: string; models: string; oneTime: string; external: boolean; warnings: string[]; noModel?: boolean } | null;
 const appEl = () => document.querySelector<HTMLElement>(".app")!;
 
 
@@ -155,8 +156,11 @@ function renderHead(s: Head): void {
   btn.title = t("head.nextTitle", { parts: parts.join(" · ") + once });   // 幅が狭くて切れても読めるように
   btn.setAttribute("aria-label", t("head.nextAria", { parts: parts.join(", ") + once + (s.external ? t("head.externalAria") : "") }));
   $("headWarn").hidden = !s.warnings.length;
-  $("headWarn").innerHTML = s.warnings.map(esc).join("<br>");
+  $("headWarn").innerHTML = s.warnings.map(esc).join("<br>")
+    + (s.noModel ? ` <button type="button" class="setupbtn" id="setupBtn">${esc(t("setup.open"))}</button>` : "");
 }
+// 「モデルを設定する」（使えるモデルがないときの知らせの中のボタン）
+$("headWarn").addEventListener("click", (ev) => { if ((ev.target as HTMLElement).closest("#setupBtn")) openSetup(); });
 $("themeBtn").addEventListener("click", toggleTheme);
 $("headSummary").addEventListener("click", (ev) => openPanel("agent", ev.currentTarget as HTMLElement));
 $("settingsBtn").addEventListener("click", (ev) => { closeSide(); openPanel("agent", narrow() ? $("runsBtn") : ev.currentTarget as HTMLElement); });
@@ -530,6 +534,7 @@ catalog.subscribe(() => { if (ctx.runId && RUNS[ctx.runId]) showRunMeta(ctx.runI
 mount(SettingsPanel, { target: $("settingsRoot") });
 mount(UpdateNotice, { target: $("updateRoot") });
 mount(KeyDialog, { target: $("updateRoot") });
+mount(ModelSetup, { target: $("updateRoot") });   // 「モデルを設定する」（API キーを貼ってモデルを選ぶ）
 mount(ConnectDialog, { target: $("updateRoot") });   // デスクトップアプリのつなぐ先   // ゲートウェイが鍵を求めたら出す
 // Service Worker（PWA）。HTTPS か localhost でないと登録できない（そのときは普通のページとして動く）。
 // デスクトップアプリは画面をアプリの中に持つので、Service Worker を使わない

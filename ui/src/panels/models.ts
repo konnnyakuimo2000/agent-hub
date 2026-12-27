@@ -5,6 +5,7 @@
 import { t } from "../i18n/index.ts";
 import { api } from "../core/api.ts";
 import { ctx } from "../core/ctx.ts";
+import { writable } from "svelte/store";
 import { catalog, modelStatus } from "../stores/state.ts";
 import type { Catalog, ModelChoice, ModelEntry, ModelRole } from "../types/api.ts";
 
@@ -19,7 +20,12 @@ export const fmtNum = (v: number | null | undefined): string => (v || 0).toLocal
 export const hasCatalog = (): boolean => !!CATALOG;
 export const emptyChoice = (): ModelChoice => ({ all: "", roles: {} });
 export const isPriced = (m: ModelEntry | undefined | null): boolean => !!m && Object.keys(m.price || {}).length > 0;
+// 「モデルを設定する」の窓（components/ModelSetup.svelte）。API キーを貼ってモデルを選ぶだけで使えるようにする
+export const setupOpen = writable(false);
+export const openSetup = (): void => setupOpen.set(true);
+
 export function priceText(m: ModelEntry | undefined): string {
+  if (m?.unmetered) return t("model.unmetered");      // 値段なしで使うと了承したモデル（無料とは出さない）
   const p = m?.price || {};
   return p.input_per_mtok != null ? t("model.price", { input: p.input_per_mtok, output: p.output_per_mtok ?? 0 }) : t("model.free");
 }

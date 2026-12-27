@@ -88,6 +88,13 @@ UI_DIR = Path(os.getenv("HUB_UI_DIR", "") or Path(__file__).resolve().parents[1]
 DESKTOP_ORIGINS = ("http://tauri.localhost", "https://tauri.localhost", "tauri://localhost")   # Windows・macOS/Linux の Tauri
 KEY_REQUIRED = ("This hub is reached through a proxy, so it needs a key. Set AGENT_API_KEY to a long random string "
                 "and restart the hub.")
+
+
+def proxy_has_login() -> bool:
+    """HUB_TRUST_PROXY_LOGIN=1: the proxy in front already makes people log in (for example a private GitHub
+    Codespaces port, which only the codespace's owner can open). Then requests through it need no AGENT_API_KEY.
+    Do not set it behind a proxy that lets anyone through (Caddy, a public port)."""
+    return os.getenv("HUB_TRUST_PROXY_LOGIN", "").strip().lower() in ("1", "true", "yes", "on")
 # 画面の左上とタブに出す名前（HUB_TITLE。例: 自分の配備に付けた名前）
 TITLE = os.getenv("HUB_TITLE", "").strip() or "Agent Hub"
 # 左上の印とタブのアイコンにする SVG（HUB_LOGO。作業フォルダーからの場所か、絶対の場所）。なければ Agent Hub の印
@@ -138,6 +145,7 @@ def create_app(registry: Registry | None = None, runs_dir: Path | None = None, a
     runs_dir = runs_dir or Path(os.getenv("HUB_RUNS_DIR", "") or home() / "runs")
     registry = registry or Registry.from_file(Path(os.getenv("AGENTS_CONFIG", "") or home() / "config" / "agents.toml"))
     api_key = os.getenv("AGENT_API_KEY", "") if api_key is None else api_key
+    trust_proxy_login = proxy_has_login()
     if catalog is True:
         catalog = ModelCatalog.from_env()          # MODEL_GATEWAY_URL がなければ、モデルの選び直しはできない
     registry.use_book(runs_dir / ".secrets" / "agents.json")   # 画面から足したエージェント
@@ -162,11 +170,13 @@ def create_app(registry: Registry | None = None, runs_dir: Path | None = None, a
 
     # チームで共有するとき（Caddy の HTTPS の入口を通った依頼）は、鍵を必須にする。鍵がないまま外に出すと、
     # チームの誰でも調査を始め・消し、モデルの鍵を足せてしまうため。入口を通ったかは X-Forwarded-For で分かる
-    # （この PC の localhost:8100 と、Docker の中の Open WebUI はそのまま使える）
+    # （この PC の localhost:8100 と、Docker の中の Open WebUI はそのまま使える）。
+    # 入口がログインを求める（HUB_TRUST_PROXY_LOGIN。Codespaces の Private のポート）なら、鍵なしで通す
     @app.middleware("http")
     async def require_key_behind_proxy(request: Request, call_next):
         path = request.url.path
-        if not api_key and "x-forwarded-for" in request.headers and (path.startswith("/api/") or path.startswith("/v1/")):
+        if (not api_key and not trust_proxy_login and "x-forwarded-for" in request.headers
+                and (path.startswith("/api/") or path.startswith("/v1/"))):
             return PlainTextResponse(KEY_REQUIRED, status_code=403)
         return await call_next(request)
 
@@ -365,7 +375,8 @@ def create_app(registry: Registry | None = None, runs_dir: Path | None = None, a
     @app.post("/api/models/keys")
     def api_keys_add(body: dict, authorization: str | None = Header(default=None)) -> dict:
         check_key(authorization)
-        return keys_call("POST", "", {"key": str(body.get("key", "")), "models": body.get("models") or []})
+        return keys_call("POST", "", {"key": str(body.get("key", "")), "models": body.get("models") or [],
+                                       "default": body.get("default") is True})     # 「このモデルを使う」: 窓口の既定にする
 
     # ローカルのサーバー（OpenAI 互換の URL。Ollama・LM Studio など）。外すときは /api/models/keys/{id}
     @app.post("/api/models/local/check")

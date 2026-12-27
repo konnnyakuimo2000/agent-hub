@@ -50,7 +50,7 @@ from agenthub.config import Settings
 from agenthub.llm import LLM
 from agenthub.modelgw.anthropic_provider import AnthropicChat, UnsupportedRequest
 from agenthub.modelgw.calllog import PARAMS, CallLog, output_format, plain_messages
-from agenthub.modelgw.keys import PROVIDERS, KeyProblem, KeyStore, clean_choice, list_local_models, list_models as provider_models
+from agenthub.modelgw.keys import PROVIDERS, KeyProblem, KeyStore, PublicPrices, clean_choice, list_local_models, list_models as list_key_models
 from agenthub.modelgw.registry import ModelSpec, Usage, load_catalog, pick_default
 from agenthub.modelgw.spend import Spend
 
@@ -62,8 +62,8 @@ SDK_PARAMS = {"temperature", "top_p", "max_tokens", "max_completion_tokens", "re
               "stream_options", "logprobs", "top_logprobs", "user"}
 HEALTH_SECONDS = 20
 PROBE_SECONDS = 4.0      # 接続の確認を打ち切る秒数（やり直さない）
-NO_MODEL = ("使えるモデルがまだありません。画面の 設定 › モデル で「＋ ローカルのサーバー」か「＋ API キー」から足してください"
-            "（No model yet: add a local server or an API key in Settings › Models）")
+NO_MODEL = ("使えるモデルがまだありません。画面の「モデルを設定する」を押して、API キーを貼ってください"
+            "（No model yet: press “Set up a model” on the screen and paste an API key）")
 RUN_LOCK_SECONDS = 600.0  # 同じ調査の値段のある呼び出しの順番を待つ上限（前の呼び出しが終わらないときに待ち続けない）
 
 
@@ -157,11 +157,17 @@ def create_app(models_path: Path | None = None, specs: list[ModelSpec] | None = 
     # 接続の確認に使う HTTP の部品。窓口がモデルを呼ぶのと同じもので、やり直しをせずに 1 回だけ確かめる
     probe = http_client or httpx.Client(trust_env=False)
     keys = KeyStore(keys_file)
+    public = PublicPrices()                          # 値段と能力を引く公開の一覧（窓口ごとに覚える。鍵は送らない）
+
+    def provider_models(key: str, http: httpx.Client) -> tuple[str, list[dict]]:
+        return list_key_models(key, http, public)
     for s in keys.specs():                           # 画面から入れた鍵のモデル（設定ファイルの id と重なれば設定ファイルが優先）
         models.setdefault(s.id, Model(s, http_client, anthropic_http))
-    # 既定のモデル: 設定ファイルの既定が使えればそれ。なければ使える最初のモデル（画面から足したものを含む）。
+    # 既定のモデル: 画面で「このモデルを使う」と選んだもの → 設定ファイルの既定 → 使える最初のモデル（画面から足したものを含む）。
     # 使えないモデル（鍵がない・値段がない）は既定にしない。モデルがまだなければ空（最初に足したものにする）
-    cur = {"default": pick_default([m.spec for m in models.values()], default or "")}
+    specs_now = [m.spec for m in models.values()]
+    chosen = pick_default(specs_now, keys.default) if keys.default else ""
+    cur = {"default": chosen if chosen == keys.default and chosen else pick_default(specs_now, default or "")}
     roles = {r: mid for r, mid in roles.items() if mid in models}
     spend = Spend(limits, spend_file)
     calls = CallLog(log_dir)
@@ -228,7 +234,7 @@ def create_app(models_path: Path | None = None, specs: list[ModelSpec] | None = 
         spend.answered(budget, role, model.spec.id, upstream or model.spec.model)
         parts = usage_parts(usage)
         cost = model.spec.cost(parts)
-        if model.spec.price and usage is None:
+        if (model.spec.price and usage is None) or model.spec.unmetered:     # 値段なしで使うモデルも「費用を測れない」に数える
             with model.usage.lock:
                 model.usage.unmeasured += 1
             spend.add_unmeasured(model.spec.id, budget)
@@ -253,11 +259,16 @@ def create_app(models_path: Path | None = None, specs: list[ModelSpec] | None = 
     def key_error(e: KeyProblem) -> HTTPException:
         return HTTPException(status_code=400, detail=str(e))
 
-    def added(entry: dict) -> None:
+    def added(entry: dict, make_default: bool = False) -> None:
         for s in keys.specs(entry):
-            models[s.id] = Model(s, http_client, anthropic_http)
-        if not cur["default"] or cur["default"] not in models or models[cur["default"]].spec.unavailable:
-            cur["default"] = entry["models"][0]["id"]                # 最初に使えるモデル: 既定にする（すべての役割が使う）
+            if s.id not in models:                                   # 同じ鍵に足したときは、前からのモデルの使用量を残す
+                models[s.id] = Model(s, http_client, anthropic_http)
+        first = (entry.get("added_ids") or [m["id"] for m in entry["models"]])[0]
+        if make_default:                                             # 「このモデルを使う」: 既定にし、立ち上げ直しても覚える
+            cur["default"] = first
+            keys.set_default(first)
+        elif not cur["default"] or cur["default"] not in models or models[cur["default"]].spec.unavailable:
+            cur["default"] = first                                   # 最初に使えるモデル: 既定にする（すべての役割が使う）
         health_cache.clear()
 
     # ---- ローカルのサーバー（Ollama・LM Studio・llama.cpp・vLLM。OpenAI 互換の URL） ----
@@ -320,9 +331,9 @@ def create_app(models_path: Path | None = None, specs: list[ModelSpec] | None = 
         except KeyProblem as e:
             raise key_error(e) from None
         entry = keys.add(key, provider, chosen, set(models))
-        added(entry)
-        log.info("added %s key %s with %d models", provider, entry["id"], len(chosen))
-        return next(e for e in keys.public() if e["id"] == entry["id"])
+        added(entry, make_default=body.get("default") is True)
+        log.info("added %s key %s with %d models", provider, entry["id"], len(entry["new_models"]))
+        return {**next(e for e in keys.public() if e["id"] == entry["id"]), "added": entry["added_ids"], "default": cur["default"]}
 
     @app.delete("/v1/keys/{entry_id}")
     def keys_remove(entry_id: str, authorization: str | None = Header(default=None)) -> dict:

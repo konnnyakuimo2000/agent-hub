@@ -6,7 +6,7 @@
   import { t } from "../../i18n/index.ts";
   import { onMount } from "svelte";
   import { api } from "../../core/api.ts";
-  import { loadModels } from "../../panels/models.ts";
+  import { loadModels, openSetup } from "../../panels/models.ts";
 
   interface KeyModel { model: string; title: string; capabilities: string[] | null; price?: Record<string, number>; context_tokens?: number }
   interface Pick { title: string; capabilities: string[]; price: Record<string, number>; context_tokens: number }
@@ -96,7 +96,8 @@
 {/if}
 <div class="fbtns addsrc" role="group" aria-label={t("models.add")}>
   <button type="button" id="srcLocal" class:on={source === "local"} aria-pressed={source === "local"} onclick={() => choose("local")}>＋ {t("local.title")}</button>
-  <button type="button" id="srcKey" class:on={source === "key"} aria-pressed={source === "key"} onclick={() => choose("key")}>＋ {t("keys.apiKey")}</button>
+  <!-- API キーは広い窓（components/ModelSetup.svelte）で、貼ってモデルを選ぶだけにする -->
+  <button type="button" id="srcKey" class="primary" onclick={() => { source = null; openSetup(); }}>＋ {t("keys.apiKey")}</button>
 </div>
 {#if message}<p class="notice" role="status">{message}</p>{/if}
 {#if problem}<p class="notice warn" role="alert">{problem}</p>{/if}
