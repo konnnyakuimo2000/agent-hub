@@ -165,6 +165,13 @@ enters a price or ticks "use it without a price"; such a model is shown as "pric
 unmeasured, and the spending limit cannot stop it. **Use this model** makes the model the hub's default (kept in the
 keys file across restarts) and this browser's choice for every role.
 
+Spending limits (`[limits]` `daily_usd`, `run_usd`): before each priced call the hub reserves its largest likely cost,
+from the input length (characters as tokens, 2,000 tokens per image) and the output cap. The output cap is the request's
+`max_tokens` / `max_completion_tokens`, else the model's `max_tokens`, and the hub sends that cap upstream. Near the limit
+it lowers the cap to what is left (never below 1,024 tokens; otherwise the call is refused). The estimate can still be
+exceeded when a provider counts more input tokens than characters, or when the model takes no output cap (`drop_params`
+lists it), so keep some margin.
+
 With `AGENT_API_KEY` set, the browser UI sends the key only in the `Authorization` header. `POST /api/session` sets an
 HttpOnly, SameSite=Strict cookie derived from the key; it lets `GET` requests (the event stream, images, files) through
 without the key in the URL, and nothing else. `?key=` in a URL is still accepted (the desktop app and plugins use it),

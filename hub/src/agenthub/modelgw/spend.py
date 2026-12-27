@@ -58,6 +58,16 @@ def cap_key(spec, body: dict) -> str | None:
     return None if key in (spec.drop_params or []) else key
 
 
+def with_output_cap(spec, body: dict) -> dict:
+    """出力の上限を書いた依頼。依頼に上限がなければ、見込みに使うモデルの設定の max_tokens を、上流が受け付ける項目で書き足す
+    （見込みは max_tokens まで出るとして予約するので、送る依頼にも同じ上限を付けないと、予約より多く出せてしまう）。
+    そのモデルが上限の項目を受け付けない（drop_params）ときは、そのまま（上限を付けられない。見込みは上限を超えうる）。"""
+    if body.get("max_completion_tokens") or body.get("max_tokens"):
+        return body
+    key = cap_key(spec, body)
+    return {**body, key: int(spec.max_tokens)} if key else body
+
+
 def fit_output(spec, body: dict, messages: list, room: float | None) -> dict | None:
     """残りの予算 room（ドル）に収まるように出力の上限を縮めた依頼。縮めても MIN_OUTPUT_TOKENS に届かない、
     縮める必要がない、縮められないなら None。"""

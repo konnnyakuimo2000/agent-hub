@@ -110,3 +110,51 @@ def test_reservations_are_counted_until_released():
     s.release(a)
     s.release(a)                                                        # 二度外しても大丈夫
     assert s.reserve("r2", 0.6)[1] is not None
+
+
+# ---- 再レビュー P1-2: 予約に使った出力の上限を、上流に送る依頼にも書く ----
+
+import pytest  # noqa: E402
+
+
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize(("asked", "limit", "sent"), [
+    (None, None, 100),     # 上限を書かない依頼: モデルの設定（100）を書き足す。前は何も書かずに送り、予約より多く出せた
+    (60, None, 60),        # 依頼の上限はそのまま
+    (None, 0.03, 100),     # 予算に余裕がある: 設定の上限のまま
+])
+def test_the_output_cap_used_for_the_reservation_is_sent_upstream(stream, asked, limit, sent):
+    up = Upstream()
+    spec = paid()
+    spec.max_tokens = 100
+    c = gateway(up, [spec], limits={"run_usd": limit} if limit else {})
+    r = ask(c, stream=stream, max_tokens=asked, content="hi")
+    assert r.status_code == 200
+    assert up.requests[-1]["max_tokens"] == sent and "max_completion_tokens" not in up.requests[-1]
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_a_shrunk_cap_is_what_is_sent_with_or_without_a_stream(stream):
+    up = Upstream()
+    c = gateway(up, [paid()], limits={"run_usd": 0.1})                 # 設定の 16000 トークンは入らない
+    assert ask(c, stream=stream, max_tokens=None, content="hi").status_code == 200
+    left = 0.1 - (2 + 8) * 4.0 / 1e6
+    assert up.requests[-1]["max_tokens"] == int(left / (20.0 / 1e6))
+
+
+def test_openai_gets_the_default_cap_as_max_completion_tokens():
+    up = Upstream()
+    spec = paid()
+    spec.base_url, spec.max_tokens = "https://api.openai.com/v1", 100
+    c = gateway(up, [spec])
+    assert ask(c, max_tokens=None, content="hi").status_code == 200
+    assert up.requests[-1]["max_completion_tokens"] == 100 and "max_tokens" not in up.requests[-1]
+
+
+def test_a_free_model_is_sent_as_asked():
+    from tests.test_review_cost import lab
+    up = Upstream()
+    c = gateway(up, [lab()])
+    body = {"model": "lab", "messages": [{"role": "user", "content": "hi"}]}
+    assert c.post("/v1/chat/completions", json=body).status_code == 200
+    assert "max_tokens" not in up.requests[-1] and "max_completion_tokens" not in up.requests[-1]
