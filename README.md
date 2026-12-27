@@ -55,8 +55,8 @@ The hub has no key by default, so keep it on `127.0.0.1`. Before opening the por
 `AGENT_API_KEY` (see [Configuration](#configuration)).
 
 **No API key needed to look around**: pick **Panels demo** in the menu above the chat and send any request. It pretends to
-research and fills the activity pane (plan, pipeline, sources table, topic tree, numbers, a CSV output). **Echo** answers
-with a model once you set one up, and echoes your request until then.
+research and fills the activity pane (plan, pipeline, sources table, topic tree, numbers, a CSV output). **Echo** needs a
+model: add one in Settings first.
 
 Then, in the browser:
 

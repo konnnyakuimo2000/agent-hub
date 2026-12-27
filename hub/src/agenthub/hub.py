@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import sys
 import threading
 from pathlib import Path
 
@@ -69,12 +70,27 @@ def create_hub(data: Path | None = None, agents_config: Path | None = None, mode
     return app
 
 
-def _serve_example(module: str, port: int) -> None:
+REPO_ROOT = Path(__file__).resolve().parents[3]       # hub/src/agenthub/hub.py → リポジトリ（examples/ がある所）
+
+
+def _import_example(module: str):
+    """例のエージェントを読み込む。examples/ はリポジトリの直下にあり、パッケージには入っていないので、
+    `uv run agent-hub`（コンソールスクリプト。今いるフォルダーを sys.path に入れない）からも見つかるように足す。"""
     import importlib
 
+    if (REPO_ROOT / "examples").is_dir() and str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    return importlib.import_module(module)
+
+
+def _serve_example(module: str, port: int) -> None:
     import uvicorn
 
-    app = importlib.import_module(module).create_app(key="")
+    try:
+        app = _import_example(module).create_app(key="")
+    except ModuleNotFoundError as e:
+        log.error("例のエージェント %s を読み込めません（%s）。--examples は clone したリポジトリから動かしてください", module, e)
+        return
     uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")).run()
 
 

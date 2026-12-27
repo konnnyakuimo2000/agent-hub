@@ -61,3 +61,16 @@ def test_the_echo_example_needs_no_model(tmp_path):
     envs = _envs(c.get(f"/api/runs/{run['id']}/events").text)
     assert [e["type"] for e in envs][:3] == ["run.start", "message.delta", "run.end"]
     assert envs[2]["data"]["report"] == "hello"
+
+
+def test_the_examples_load_from_the_console_script_too(tmp_path):
+    """`uv run agent-hub --examples` は今いるフォルダーを sys.path に入れないので、examples が見つからなかった。"""
+    import subprocess
+    import sys
+
+    code = ("import sys; sys.path = [p for p in sys.path if p not in ('', '.')]; "
+            "from agenthub.hub import _import_example; "
+            "print(_import_example('examples.panels_agent').create_app.__name__)")
+    r = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == "create_app"

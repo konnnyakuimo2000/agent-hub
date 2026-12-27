@@ -4,6 +4,10 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Vers
 
 ## Unreleased
 
+### Fixed
+- `uv run agent-hub --examples` could not load the example agents (`No module named 'examples'`)
+- README: Echo needs a model; it does not echo before one is set up
+
 ## 0.1.0-beta.1 — 2026-12-27
 
 The first pre-release.
