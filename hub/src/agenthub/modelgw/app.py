@@ -52,7 +52,7 @@ from agenthub.modelgw.anthropic_provider import AnthropicChat, UnsupportedReques
 from agenthub.modelgw.calllog import PARAMS, CallLog, output_format, plain_messages
 from agenthub.modelgw.keys import PROVIDERS, KeyProblem, KeyStore, PublicPrices, clean_choice, list_local_models, list_models as list_key_models
 from agenthub.modelgw.registry import ModelSpec, Usage, load_catalog, pick_default
-from agenthub.modelgw.spend import Spend, estimate_usd
+from agenthub.modelgw.spend import Spend, estimate_usd, fit_output
 
 log = logging.getLogger(__name__)
 
@@ -410,6 +410,10 @@ def create_app(models_path: Path | None = None, specs: list[ModelSpec] | None = 
         if model.spec.price:
             # 最大の費用の見込みを予約する。使用済み＋ほかの予約＋見込みが上限を超えるなら送らない（spend.py）
             reason, ticket = spend.reserve(x_model_budget, estimate_usd(model.spec, body, messages))
+            smaller = fit_output(model.spec, body, messages, spend.room(x_model_budget)) if reason else None
+            if smaller:                                 # 上限の近く: 出力の上限を残りに収まる量まで縮めて送る
+                body = smaller
+                reason, ticket = spend.reserve(x_model_budget, estimate_usd(model.spec, body, messages))
             if reason:
                 with model.usage.lock:
                     model.usage.refused += 1
