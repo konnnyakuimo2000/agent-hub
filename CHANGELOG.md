@@ -4,7 +4,9 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Vers
 
 ## Unreleased
 
-No release has been tagged yet. Highlights of `main`:
+## 0.1.0-beta.1 — 2026-12-27
+
+The first pre-release.
 
 ### Added
 - Hub with the agent gateway (`/api`, `/ui`), the model gateway (`/v1`) and run records

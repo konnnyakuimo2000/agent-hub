@@ -14,7 +14,7 @@ at the provider and create a new one.
 
 ## Supported versions
 
-Only the latest `main` is supported. There is no tagged release yet.
+Only the latest release (currently `v0.1.0-beta.1`, a pre-release) and `main` are supported.
 
 ## Running the hub safely
 
