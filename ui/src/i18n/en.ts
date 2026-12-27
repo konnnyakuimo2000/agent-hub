@@ -64,6 +64,7 @@ const en = {
   "connect.checking": "Checking…",
   "connect.go": "Check and connect",
   "connect.hint": "Docker on this PC: http://localhost:8100 · Remote: https://(that PC's address)",
+  "connect.insecure": "Use https:// for another computer (so the key is not sent in plain text). http:// is only for localhost on this PC",
   "connect.http": "The hub answered HTTP {status}",
   "connect.key": "Key",
   "connect.keyPlaceholder": "AGENT_API_KEY (empty if none)",

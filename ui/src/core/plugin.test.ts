@@ -113,7 +113,7 @@ describe("プラグインの橋渡し", () => {
 describe("プラグインのページ", () => {
   it("デスクトップ版（ゲートウェイが別の住所）では、ゲートウェイが配るページを開く", async () => {
     expect(frameUrl()).toBe(`${import.meta.env.BASE_URL}plugin-frame.html`);   // ブラウザ: 画面と同じところ
-    await connect("http://gw.test:8100/", "", (async () => new Response("{}", { status: 200 })) as typeof fetch);
-    expect(frameUrl()).toBe("http://gw.test:8100/ui/plugin-frame.html");
+    await connect("https://gw.test:8100/", "", (async () => new Response("{}", { status: 200 })) as typeof fetch);
+    expect(frameUrl()).toBe("https://gw.test:8100/ui/plugin-frame.html");
   });
 });

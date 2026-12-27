@@ -66,6 +66,7 @@ const ja: Record<keyof typeof en, string> = {
   "connect.checking": "確かめています…",
   "connect.go": "確かめてつなぐ",
   "connect.hint": "この PC の Docker: http://localhost:8100 · 別の PC: https://（その PC の住所）",
+  "connect.insecure": "別の PC には https:// でつないでください（鍵が平文で流れないように。http:// はこの PC の localhost だけ）",
   "connect.http": "ゲートウェイの返事が HTTP {status} でした",
   "connect.key": "鍵",
   "connect.keyPlaceholder": "AGENT_API_KEY（なければ空）",
