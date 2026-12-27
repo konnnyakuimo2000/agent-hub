@@ -4,6 +4,9 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Vers
 
 ## Unreleased
 
+### Security
+- Desktop app: another computer's hub must be reached over `https://` (plain `http://` only for localhost), an address without a scheme gets `https://` unless it is local, and the connection check does not follow redirects, so the key is only sent to the address that was typed
+
 ### Fixed
 - `uv run agent-hub --examples` could not load the example agents (`No module named 'examples'`)
 - README: Echo needs a model; it does not echo before one is set up

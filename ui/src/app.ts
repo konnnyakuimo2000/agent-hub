@@ -544,16 +544,16 @@ mount(ConnectDialog, { target: $("updateRoot") });   // デスクトップアプ
 // Service Worker（PWA）。HTTPS か localhost でないと登録できない（そのときは普通のページとして動く）。
 // デスクトップアプリは画面をアプリの中に持つので、Service Worker を使わない
 if (!DESKTOP) { const applyUpdate = registerSW({ onNeedRefresh: () => update.set({ ready: true, apply: () => applyUpdate(true) }) }); }
-mount(RunList, { target: $("runs"), props: { onOpen: (r) => { closeSide(); open(r.id, LIVE.includes(r.status), r.agent); } } });
+mount(RunList, { target: $("runs"), props: { onOpen: (r: RunSummary) => { closeSide(); open(r.id, LIVE.includes(r.status), r.agent); } } });
 mount(RunMenu, { target: $("runMenuRoot"), props: {
-  onDetail: (r, anchor) => { closeSide(); openPanel("run", anchor, r); },
-  onDelete: (r, anchor) => deleteRun(r, anchor),
-  onRerun: (r, agent) => { closeSide(); rerun(r, agent); },
+  onDetail: (r: RunSummary, anchor: HTMLElement) => { closeSide(); openPanel("run", anchor, r); },
+  onDelete: (r: RunSummary, anchor: HTMLElement) => deleteRun(r, anchor),
+  onRerun: (r: RunSummary, agent: string) => { closeSide(); rerun(r, agent); },
 } });
 mount(AgentSwitch, { target: $("agentSwitchRoot") });
 mount(Attachments, { target: $("attachRoot"), props: { pane: $("chatpane") } });
-mount(Recent, { target: $("examples"), props: { onPick: (q) => { input.value = q; growInput(); input.focus(); } } });
-mount(ChatLog, { target: $("chat"), props: { onMeta: (btn) => { const r = ctx.runId ? RUNS[ctx.runId] : undefined; if (r) openPanel("run", btn, r); } } });
+mount(Recent, { target: $("examples"), props: { onPick: (q: string) => { input.value = q; growInput(); input.focus(); } } });
+mount(ChatLog, { target: $("chat"), props: { onMeta: (btn: HTMLElement) => { const r = ctx.runId ? RUNS[ctx.runId] : undefined; if (r) openPanel("run", btn, r); } } });
 reset(); requestAnimationFrame(frame);
 const params = new URLSearchParams(location.search);
 if (params.has("speed")) speed = +(params.get("speed") || 0);   // 再生の速さ（0 = すぐ全部を出す。確認用）
