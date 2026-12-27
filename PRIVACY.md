@@ -21,5 +21,5 @@ Everything stays in the data folder (`--data` / `HUB_DATA`, default `./hub-data`
 - model API keys (readable only by the owner; the UI only ever sees the last 4 characters)
 - spend records for the spending limits
 
-Deleting a run in the UI deletes its records and model call log. Removing a key in Settings › Models deletes the key.
+Deleting a run in the UI deletes its records and model call log. If the model gateway cannot be reached or refuses, the UI says so and the hub keeps retrying the call log deletion (at start-up and every 30 seconds) until the gateway confirms it. Removing a key in Settings › Models deletes the key.
 The browser keeps the UI settings and, if you entered one, the hub key (`AGENT_API_KEY`) in local storage.

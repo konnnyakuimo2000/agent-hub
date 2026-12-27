@@ -240,6 +240,7 @@ const en = {
   "run.cost": "Cost {usd}",
   "run.costLimit": " / limit {usd}",
   "run.deleteFailed": "Could not delete: {error}",
+  "run.logPending": "The run was deleted, but its model call log on the model gateway could not be deleted yet. It will be retried automatically once the gateway is reachable.",
   "run.missing": "The record of this run was not found.",
   "run.pause": "Pause",
   "run.resume": "Resume",

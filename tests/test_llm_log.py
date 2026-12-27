@@ -102,3 +102,67 @@ def test_the_gateway_returns_the_log_as_text_and_deletes_it_with_the_run(tmp_pat
     assert gw.get("/api/runs/nope/llm-log").status_code == 404
     assert gw.delete("/api/runs/r1").status_code == 200                       # 依頼を消すと、窓口の記録も消える
     assert mgw.get("/v1/logs/agent-run-9").status_code == 404
+
+
+# ---- 窓口の記録を消せなかったとき（再レビュー P1-3）----
+
+class FlakyGateway:
+    """DELETE /v1/logs/{id} だけを受ける窓口。replies を順に返す（例外なら投げる）。"""
+
+    def __init__(self, *replies):
+        self.replies, self.deleted = list(replies), []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        assert request.method == "DELETE" and request.url.path.startswith("/v1/logs/")
+        reply = self.replies.pop(0) if self.replies else 200
+        if isinstance(reply, Exception):
+            raise reply
+        if reply < 300:
+            self.deleted.append(request.url.path.rsplit("/", 1)[1])
+        return httpx.Response(reply, json={"deleted": reply < 300})
+
+
+def gateway_with(tmp_path, upstream):
+    from agenthub.gateway.store import RunStore
+    gw = TestClient(create_gateway(registry=Registry([]), runs_dir=tmp_path / "runs", api_key="", resume=False,
+                                   catalog=ModelCatalog("http://mgw/v1", http=httpx.Client(transport=httpx.MockTransport(upstream)))))
+    core = gw.app.state.gateway
+    core.store.create("r1", "research", "1", "agent-run-1", "東京タワーの高さ")
+    core.store.update("r1", status="done")
+    return gw, core, RunStore
+
+
+def test_a_log_the_gateway_refused_to_delete_is_kept_as_pending_and_retried(tmp_path):
+    mgw = FlakyGateway(503, 200)
+    gw, core, _ = gateway_with(tmp_path, mgw)
+    r = gw.delete("/api/runs/r1")
+    assert r.status_code == 200 and r.json()["log_pending"] is True and mgw.deleted == []
+    assert core.store.pending_logs() == [("r1", "agent-run-1")]
+    assert core.retry_log_deletes() == ["r1"] and mgw.deleted == ["agent-run-1"]
+    assert core.store.pending_logs() == [] and core.retry_log_deletes() == []
+
+
+def test_a_timeout_is_retried_and_an_already_deleted_log_counts_as_deleted(tmp_path):
+    mgw = FlakyGateway(httpx.ReadTimeout("slow"), 404)
+    gw, core, _ = gateway_with(tmp_path, mgw)
+    assert gw.delete("/api/runs/r1").json()["log_pending"] is True
+    assert core.retry_log_deletes() == ["r1"] and core.store.pending_logs() == []     # 404: もうない
+
+
+def test_a_deleted_log_is_not_left_pending(tmp_path):
+    mgw = FlakyGateway(200)
+    gw, core, _ = gateway_with(tmp_path, mgw)
+    assert gw.delete("/api/runs/r1").json() == {"id": "r1", "deleted": True, "cleaned": True}
+    assert mgw.deleted == ["agent-run-1"] and core.store.pending_logs() == []
+
+
+def test_pending_log_deletes_survive_a_restart(tmp_path):
+    mgw = FlakyGateway(httpx.ConnectError("down"), 200)
+    gw, core, RunStore = gateway_with(tmp_path, mgw)
+    assert gw.delete("/api/runs/r1").json()["log_pending"] is True
+    gw.close()
+    store = RunStore(tmp_path / "runs")                                       # 立ち上げ直し
+    assert store.pending_logs() == [("r1", "agent-run-1")]
+    gw2 = TestClient(create_gateway(registry=Registry([]), runs_dir=tmp_path / "runs", api_key="", resume=False,
+                                    catalog=ModelCatalog("http://mgw/v1", http=httpx.Client(transport=httpx.MockTransport(mgw)))))
+    assert gw2.app.state.gateway.retry_log_deletes() == ["r1"] and mgw.deleted == ["agent-run-1"]

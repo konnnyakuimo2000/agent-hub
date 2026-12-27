@@ -501,9 +501,10 @@ async function deleteRun(r: RunSummary, btn: HTMLElement): Promise<void> {
   const ok = window.confirm(t("run.confirmDelete", { name: r.request || r.id }));
   if (!ok) { btn.focus(); return; }
   try {
-    await api(`/api/runs/${encodeURIComponent(r.id)}`, undefined, "DELETE");
+    const res = await api(`/api/runs/${encodeURIComponent(r.id)}`, undefined, "DELETE");
     if (ctx.runId === r.id) newRun();        // 開いていた履歴なら、購読と再生を閉じて新しい調査に戻る
     await refreshRuns();
+    if (res?.log_pending) window.alert(t("run.logPending"));   // モデルの窓口の記録は、つながったときに消し直す
   } catch (err) { window.alert(t("run.deleteFailed", { error: (err as Error).message })); }
 }
 

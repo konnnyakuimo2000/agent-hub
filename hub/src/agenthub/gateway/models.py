@@ -11,12 +11,15 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import threading
 import time
 from dataclasses import dataclass, field
 
 import httpx
+
+log = logging.getLogger(__name__)
 
 CACHE_SECONDS = 30.0
 
@@ -99,13 +102,20 @@ class ModelCatalog:
         value = self._read(f"/logs/{agent_run}")
         return None if value is None else value.get("calls", [])
 
-    def delete_call_log(self, agent_run: str) -> None:
-        """依頼を削除したとき、窓口の記録も消す（つながらなければ何もしない）。"""
+    def delete_call_log(self, agent_run: str) -> bool:
+        """依頼を削除したとき、窓口の記録も消す。消せた（もうない場合も）なら True。窓口が断った・つながらない・
+        待ちきれなかったら False（呼んだ側が後で消し直す）。"""
         try:
             headers = {"Authorization": f"Bearer {self.key}"} if self.key else {}
-            (self.http or httpx.Client(trust_env=False, timeout=10)).delete(self.url.rstrip("/") + f"/logs/{agent_run}", headers=headers)
-        except httpx.HTTPError:
-            pass
+            r = (self.http or httpx.Client(trust_env=False, timeout=10)).delete(self.url.rstrip("/") + f"/logs/{agent_run}",
+                                                                                 headers=headers)
+        except httpx.HTTPError as e:
+            log.warning("could not delete the model call log of %s: %s", agent_run, e)
+            return False
+        if r.status_code < 300 or r.status_code == 404:
+            return True
+        log.warning("could not delete the model call log of %s: HTTP %s", agent_run, r.status_code)
+        return False
 
     def run_usage(self, agent_run: str) -> dict | None:
         """1 つの調査の費用（つながらなければ None）。"""

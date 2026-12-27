@@ -135,15 +135,32 @@ class Gateway:
             raise KeyError(run_id)
         if rec.get("status") in (*LIVE, FINISHING):
             raise RunBusy("調査が終わってから削除できます")
-        cleaned = self.store.delete(run_id)
+        # 窓口に残った LLM とのやり取りも消す。消す予定を行より先に残し、窓口が消したと答えてから外す
+        # （前は窓口が断っても・つながらなくても消した扱いにし、後から消し直す手がかりも残らなかった。再レビュー P1-3）
+        agent_run = (rec.get("agent_run") or "") if self.catalog else ""
+        cleaned = self.store.delete(run_id, agent_run)
         self.files.remove_unused(_json(rec.get("files"), []))     # この依頼だけが使っていたファイルも消す
-        if self.catalog and rec.get("agent_run"):
-            self.catalog.delete_call_log(rec["agent_run"])     # 窓口に残った LLM とのやり取りも消す
+        log_pending = bool(agent_run) and not self._delete_log(run_id, agent_run)
         with self._lock:
             self.feeds.pop(run_id, None)
             self._finished_at.pop(run_id, None)
             self._wanted.pop(run_id, None)
-        return {"id": run_id, "deleted": True, "cleaned": cleaned}
+        out = {"id": run_id, "deleted": True, "cleaned": cleaned}
+        if log_pending:                      # 窓口の記録はまだ残っている（見張りが消し直す）。画面で知らせる
+            out["log_pending"] = True
+        return out
+
+    def _delete_log(self, run_id: str, agent_run: str) -> bool:
+        if self.catalog is None or not self.catalog.delete_call_log(agent_run):
+            return False
+        self.store.log_cleaned(run_id)
+        return True
+
+    def retry_log_deletes(self) -> list[str]:
+        """消した依頼のうち、窓口の記録を消せていなかったものを消し直す。消せた依頼を返す（起動と見張りのときに呼ぶ）。"""
+        if self.catalog is None:
+            return []
+        return [run_id for run_id, agent_run in self.store.pending_logs() if self._delete_log(run_id, agent_run)]
 
     def summary(self, run_id: str) -> dict:
         return _summary(self.store.get(run_id) or {})
@@ -227,6 +244,8 @@ class Gateway:
             self._ensure_relay(rec["id"])
         if self.store.listing(1000, (FINISHING,), hidden=True):
             threading.Thread(target=self.retry_results, daemon=True, name="result-retry").start()
+        if self.store.pending_logs():
+            threading.Thread(target=self.retry_log_deletes, daemon=True, name="log-delete-retry").start()
 
     def _reconcile(self, rec: dict) -> dict:
         """一覧が知っている通番（events）より後のイベントを、通番の順に一覧の状態へ当てはめる。何度呼んでも同じ
@@ -337,6 +356,10 @@ class Gateway:
                 self.check_relays()
             except Exception:  # noqa: BLE001 - 見張りは止めない
                 log.exception("relay watch failed")
+            try:
+                self.retry_log_deletes()
+            except Exception:  # noqa: BLE001
+                log.exception("retrying model call log deletes failed")
 
     def check_relays(self, now: float | None = None) -> list[str]:
         """止まった中継をつなぎ直す。つなぎ直した依頼を返す。

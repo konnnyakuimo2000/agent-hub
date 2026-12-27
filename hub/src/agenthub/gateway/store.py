@@ -59,6 +59,11 @@ class RunStore:
             if column not in have:
                 self.db.execute(f"ALTER TABLE runs ADD COLUMN {column} {ddl}")
         self.db.execute("CREATE TABLE IF NOT EXISTS deleted (id TEXT PRIMARY KEY, at REAL, cleaned INTEGER DEFAULT 0)")
+        # 窓口の LLM とのやり取りの記録を消し終えたか（消せなかったら、窓口につながったときに消し直す）
+        have = {r[1] for r in self.db.execute("PRAGMA table_info(deleted)").fetchall()}
+        for column, ddl in (("agent_run", "TEXT DEFAULT ''"), ("log_cleaned", "INTEGER DEFAULT 1")):
+            if column not in have:
+                self.db.execute(f"ALTER TABLE deleted ADD COLUMN {column} {ddl}")
         self.db.commit()
         self.cleanup_deleted()
         self.import_legacy()
@@ -112,12 +117,14 @@ class RunStore:
 
     # ---- 削除 ----
 
-    def delete(self, run_id: str) -> bool:
+    def delete(self, run_id: str, agent_run: str = "") -> bool:
         """一覧・イベント・結果を消す。先に削除の印を残し、それから行とファイルを消す（途中で止まっても、
         起動のときの cleanup_deleted が続きを消す。古い記録の取り込みは、印のある id を一覧に戻さない）。
+        agent_run を渡したら、窓口の LLM とのやり取りの記録も消す予定として残す（消し終えたら log_cleaned で外す）。
         ファイルを消し切れたら True。"""
         with self._lock:
-            self.db.execute("INSERT OR REPLACE INTO deleted (id, at, cleaned) VALUES (?, ?, 0)", (run_id, time.time()))
+            self.db.execute("INSERT OR REPLACE INTO deleted (id, at, cleaned, agent_run, log_cleaned) VALUES (?, ?, 0, ?, ?)",
+                            (run_id, time.time(), agent_run, 0 if agent_run else 1))
             self.db.execute("DELETE FROM runs WHERE id = ?", (run_id,))
             self.db.commit()
         return self._remove_files(run_id)
@@ -125,6 +132,17 @@ class RunStore:
     def is_deleted(self, run_id: str) -> bool:
         with self._lock:
             return self.db.execute("SELECT 1 FROM deleted WHERE id = ?", (run_id,)).fetchone() is not None
+
+    def pending_logs(self) -> list[tuple[str, str]]:
+        """消した依頼のうち、窓口の LLM とのやり取りの記録をまだ消せていないもの: [(依頼, エージェントの調査)]。"""
+        with self._lock:
+            rows = self.db.execute("SELECT id, agent_run FROM deleted WHERE log_cleaned = 0 AND agent_run != ''").fetchall()
+        return [(r[0], r[1]) for r in rows]
+
+    def log_cleaned(self, run_id: str) -> None:
+        with self._lock:
+            self.db.execute("UPDATE deleted SET log_cleaned = 1 WHERE id = ?", (run_id,))
+            self.db.commit()
 
     def cleanup_deleted(self) -> int:
         """消し切れなかった依頼のファイルを消し直す。消し切れた数を返す。"""

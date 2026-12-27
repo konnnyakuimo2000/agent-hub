@@ -242,6 +242,7 @@ const ja: Record<keyof typeof en, string> = {
   "run.cost": "費用 {usd}",
   "run.costLimit": " / 上限 {usd}",
   "run.deleteFailed": "削除できませんでした: {error}",
+  "run.logPending": "履歴は削除しました。モデルの窓口に残っている LLM とのやり取りの記録は、まだ消せていません（窓口につながったときに自動で消し直します）。",
   "run.missing": "この依頼の記録が見つかりません。",
   "run.pause": "一時停止",
   "run.resume": "再開",
