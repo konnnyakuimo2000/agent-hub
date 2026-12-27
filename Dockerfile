@@ -2,7 +2,7 @@
 #   docker build -t agent-hub .
 #   docker run -p 127.0.0.1:8100:8100 -v agent-hub-data:/data agent-hub      → http://localhost:8100/ui/
 # Add models in Settings › Models (Ollama on this machine: http://host.docker.internal:11434/v1).
-FROM node:22-slim AS ui
+FROM node:26-slim AS ui
 WORKDIR /build/ui
 COPY ui/package.json ui/package-lock.json ./
 RUN npm ci
