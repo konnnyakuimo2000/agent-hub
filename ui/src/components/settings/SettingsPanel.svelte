@@ -42,7 +42,7 @@
   <div class="panel-scrim" id="panelScrim" onclick={closePanel} aria-hidden="true"></div>
   <div class="setpanel" id="setPanel" role="dialog" aria-modal="true" aria-labelledby="setTitle">
     <nav class="setnav">
-      <h2 id="setTitle" tabindex="-1" bind:this={title}>{t("settings.title")}</h2>
+      <h2 id="setTitle" tabindex="-1" bind:this={title}>{tab === "run" ? t("settings.runDetail") : t("settings.title")}</h2>
       <div class="settabs" id="setTabs" role="tablist" aria-orientation="vertical" aria-label={t("settings.tabs")}>
         {#each tabs as [id, label] (id)}
           <button type="button" role="tab" data-tab={id} aria-selected={tab === id} onclick={() => setTab(id)}>
