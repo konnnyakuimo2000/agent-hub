@@ -15,10 +15,17 @@ try {
 } catch (e) { /* 消せなくても動く */ }
 
 const GATEWAY = "gatewayUrl";
-/** ゲートウェイの住所の形をそろえる（末尾の / を外す。スキームがなければ http://） */
+/** この PC の中の住所か（localhost・127.x.x.x・[::1]）。ここだけは HTTP でつないでよい */
+export function isLoopback(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    return host === "localhost" || host.endsWith(".localhost") || host === "::1" || /^127(\.\d{1,3}){3}$/.test(host);
+  } catch (e) { return false; }
+}
+/** ゲートウェイの住所の形をそろえる（末尾の / を外す。スキームがなければ、この PC なら http://、ほかは https://） */
 export function normalizeGateway(url: string): string {
   let u = url.trim().replace(/\/+$/, "").replace(/\/ui$/, "");
-  if (u && !/^https?:\/\//i.test(u)) u = "http://" + u;
+  if (u && !/^https?:\/\//i.test(u)) u = (isLoopback("http://" + u) ? "http://" : "https://") + u;
   return u;
 }
 /** つなぐ先（デスクトップアプリ）。ブラウザでは空（同じ出どころ） */
@@ -50,8 +57,11 @@ export async function saveKey(key: string): Promise<void> {
 export async function connect(url: string, key: string, fetcher: typeof fetch = fetch): Promise<string> {
   const gw = normalizeGateway(url);
   if (!gw) throw new Error(t("connect.noAddress"));
+  // 別の PC には HTTPS だけでつなぐ（鍵と、画面から入れるモデルの API キーが、平文で流れないように）
+  if (!/^https:/i.test(gw) && !isLoopback(gw)) throw new Error(t("connect.insecure"));
   let r: Response;
-  try { r = await fetcher(gw + "/api/agents", { headers: key.trim() ? { Authorization: "Bearer " + key.trim() } : {} }); }
+  // 転送には従わない（確かめるときの鍵を、入れた住所のほかへ送らない）
+  try { r = await fetcher(gw + "/api/agents", { headers: key.trim() ? { Authorization: "Bearer " + key.trim() } : {}, redirect: "error" }); }
   catch (e) { throw new Error(t("connect.unreachable")); }
   if (r.status === 401) throw new Error(t("connect.badKey"));
   if (r.status === 403) throw new Error(t("connect.noKeySet"));
