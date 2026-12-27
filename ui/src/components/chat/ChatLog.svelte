@@ -31,12 +31,22 @@
 </script>
 
 {#if $runMeta}
-  <!-- 1 行に短く: 版の札・応答したモデル・費用。見出しつきの文と設定は title に（押すと履歴の詳細） -->
+  <!-- 1 行に短く: 応答したモデルと、費用の丸の印（上限に対する割合。数字は title と読み上げに）。
+       エージェントの名前・見出しつきの文と設定は title に（押すと履歴の詳細） -->
+  {@const frac = $runMeta.limit ? Math.min(1, ($runMeta.usd || 0) / $runMeta.limit) : 0}
   <button type="button" class="runmeta" id="runMeta" onclick={(e) => onMeta(e.currentTarget)}
-    title={[$runMeta.agentTitle, $runMeta.modelsTitle, $runMeta.settings, t("chat.metaTitle")].filter(Boolean).join("\n")}>
-    {#if $runMeta.agent}<span id="runAgent" class="runagent">{$runMeta.agent}</span>{/if}
+    title={[$runMeta.agentTitle, $runMeta.modelsTitle, $runMeta.cost, $runMeta.settings, t("chat.metaTitle")].filter(Boolean).join("\n")}>
     {#if $runMeta.models}<span id="runModels" class="models">{$runMeta.models}</span>{/if}
-    <span class="cost mono" id="runCost">{$runMeta.cost}</span>
+    {#if $runMeta.usd !== undefined}
+      <span class="costring" id="runCost" class:warn={frac >= 0.8} class:over={frac >= 1} role="img" aria-label={$runMeta.cost}
+        data-frac={frac.toFixed(3)}>
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <circle class="track" cx="10" cy="10" r="7.5"/>
+          <circle class="val" cx="10" cy="10" r="7.5" pathLength="100" stroke-dasharray="{(frac * 100).toFixed(2)} 100"
+            transform="rotate(-90 10 10)"/>
+        </svg>
+      </span>
+    {/if}
     <svg class="more" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><span class="sr">{t("chat.more")}</span>
   </button>
 {/if}

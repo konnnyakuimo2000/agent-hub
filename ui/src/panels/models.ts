@@ -68,7 +68,8 @@ export function choiceLabel(choice: Partial<ModelChoice> | null | undefined, age
   const { rows } = resolveModels(choice, agentId);
   if (!rows.length) return "";
   const ids = [...new Set(rows.map((r) => r.id))], anyAsked = rows.some((r) => r.asked && !r.why);
-  if (!anyAsked) return t("model.default");
+  // 選んでいない（窓口の既定）ときも、使われるモデルの名前を出す（「既定のモデル」では何が使われるか分からないため）
+  if (!anyAsked) return ids.length === 1 && ids[0] && modelOf(ids[0]) ? mTitle(ids[0]) : t("model.default");
   return ids.length === 1 ? mTitle(ids[0]) : t("model.perRole");
 }
 

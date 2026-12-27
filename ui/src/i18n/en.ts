@@ -4,6 +4,8 @@ const en = {
   "agent.busy": "{name} (can switch after the current run)",
   "agent.down": "{name} (not connected)",
   "agent.next": "Agent for the next request",
+  "agent.addMenu": "Add an agent",
+  "agent.offline": "offline",
   "agent.use": "Ask {name} next",
   "agentTab.isCustom": "Current settings are custom",
   "agentTab.noFields": "This agent has no settings.",

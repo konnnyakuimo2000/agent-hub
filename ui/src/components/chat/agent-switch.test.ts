@@ -1,4 +1,4 @@
-// チャットの頭の行の、V1.0 ／ V2.0 の切り替えと、履歴のメニューの「〇〇で調べ直す」
+// チャットの頭の行の、次の依頼のエージェントのメニューと、履歴のメニューの「〇〇で調べ直す」
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
 import AgentSwitch from "./AgentSwitch.svelte";
@@ -21,7 +21,9 @@ const RUN = { id: "20261207-120000-aaaa", agent: "research", request: "東京タ
 
 let app: ReturnType<typeof mount> | null = null;
 const root = () => document.getElementById("root")!;
-const buttons = () => [...root().querySelectorAll<HTMLButtonElement>(".agentswitch button")];
+const openMenu = () => { root().querySelector<HTMLButtonElement>("#agentBtn")!.click(); flushSync(); };
+const buttons = () => [...root().querySelectorAll<HTMLButtonElement>(".agentmenu [role=menuitemradio]")];
+const names = () => buttons().map((b) => b.querySelector(".nm")!.textContent!.trim());
 let current = "";
 nextAgent.subscribe((a) => { current = a; });
 
@@ -34,19 +36,33 @@ beforeEach(() => {
 });
 afterEach(() => { if (app) unmount(app); app = null; runMenu.set(null); flushSync(); vi.unstubAllGlobals(); });
 
-describe("エージェントの切り替え", () => {
-  it("作業記録のあるエージェントを版の札で並べ（裏処理のチャットは出さない）、押すと次の依頼のエージェントが替わり覚える", () => {
+describe("エージェントのメニュー", () => {
+  it("今のエージェントの名前を出し、開くと作業記録のあるエージェントを名前で並べる（裏処理のチャットは出さない）。押すと替わり覚える", () => {
     app = mount(AgentSwitch, { target: root() }); flushSync();
-    expect(buttons().map((b) => b.textContent!.trim())).toEqual(["V1.0", "V2.0"]);
+    expect(root().querySelector("#agentBtn")!.textContent!.trim()).toBe("My Agent V1.0");
+    expect(buttons()).toHaveLength(0);                                    // 閉じている
+    openMenu();
+    expect(names()).toEqual(["My Agent V1.0", "My Agent V2.0"]);
     expect(buttons()[0].getAttribute("aria-checked")).toBe("true");
     buttons()[1].click(); flushSync();
     expect(current).toBe("research-v2");
     expect(store.get("agent", "")).toBe("research-v2");                  // 設定のパネルと同じ値に保存する
+    expect(buttons()).toHaveLength(0);                                    // 選ぶと閉じる
+    expect(root().querySelector("#agentBtn")!.textContent!.trim()).toBe("My Agent V2.0");
+    openMenu();
     expect(buttons()[1].getAttribute("aria-checked")).toBe("true");
   });
 
-  it("調査が動いている・答えを待っている間は、ほかのエージェントに替えられない", () => {
+  it("末尾の「エージェントを足す」で設定のエージェントの欄を開く。Esc で閉じる", () => {
     app = mount(AgentSwitch, { target: root() }); flushSync();
+    openMenu();
+    expect(root().querySelector("#agentMenuAdd")!.textContent).toContain("エージェントを足す");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); flushSync();
+    expect(buttons()).toHaveLength(0);
+  });
+
+  it("調査が動いている・答えを待っている間は、ほかのエージェントに替えられない", () => {
+    app = mount(AgentSwitch, { target: root() }); flushSync(); openMenu();
     live.set({ state: "running", waitingRun: null }); flushSync();
     expect(buttons()[1].disabled).toBe(true);
     live.set({ state: "", waitingRun: "r1" }); flushSync();
@@ -55,15 +71,16 @@ describe("エージェントの切り替え", () => {
     expect(buttons()[1].disabled).toBe(false);
   });
 
-  it("つながらないエージェントは押せず、選べるものが 1 つなら切り替えを出さない", () => {
+  it("つながらないエージェントは押せず、1 つだけでもメニューを出す（エージェントを足せるように）", () => {
     agents.set({ research: V1, "research-v2": { ...V2, ok: false }, chat: CHAT });
-    app = mount(AgentSwitch, { target: root() }); flushSync();
+    app = mount(AgentSwitch, { target: root() }); flushSync(); openMenu();
     expect(buttons()[1].disabled).toBe(true);
-    expect(buttons()[1].textContent).toContain("✕");
+    expect(buttons()[1].textContent).toContain("つながらない");
     unmount(app);
     agents.set({ research: V1, chat: CHAT });
-    app = mount(AgentSwitch, { target: root() }); flushSync();
-    expect(buttons()).toHaveLength(0);
+    app = mount(AgentSwitch, { target: root() }); flushSync(); openMenu();
+    expect(names()).toEqual(["My Agent V1.0"]);
+    expect(root().querySelector("#agentMenuAdd")).not.toBeNull();
   });
 
   it("名前の末尾の版を札にする・調べ直す設定は相手の名乗りにある項目だけ", () => {

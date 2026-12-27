@@ -102,7 +102,7 @@ export const headState = derived([prefs, agents, catalog, agentStatus], ([, , ca
   // 使えるモデルが 1 つもない（外部の API だけの環境で、まだ足していないなど）: 足し方を知らせる
   const noModel = !!cat && cat.available !== false && !(cat.models || []).some((m: { available?: boolean }) => m.available !== false);
   // 同じ文は 1 つにする（エージェントの接続の確認も、モデルがないことを同じ文で知らせることがある）
-  const warnings = [...new Set([noModel ? t("head.noModels") : "", connectionProblem(), ...s.warnings, s.external ? t("head.externalWarn") : ""].filter(Boolean))];
+  const warnings = [...new Set([noModel ? t("head.noModels") : "", connectionProblem(), ...s.warnings].filter(Boolean))];   // 外部に送ることは、頭の行の印で示す
   return { ...s, warnings, noModel };
 });
 

@@ -34,7 +34,7 @@ import { chatAgent, chatFile, resetChat, runMeta, setEmpty, now } from "./panels
 import { closeDetails, showDetails } from "./panels/details.ts";
 import { answeredMeta, fmtUsd, loadModels, modelMeta, openSetup } from "./panels/models.ts";
 import { consumeOneTime, followAgent, headState, hooks as setHooks, initSettings, loadAgentStatus, openPanel,
-  panelOpen, requestBody, rerunSettings, settingsMeta, summary, switchable, versionTag } from "./panels/settings.ts";
+  panelOpen, requestBody, rerunSettings, settingsMeta, summary, switchable } from "./panels/settings.ts";
 import { initLayout, showPane } from "./panels/layout.ts";
 import { agents, catalog, live as liveStore, nextAgent, openRunId, refreshRuns, runMenu, runsById, sendAnswer, setLive, waitAnswer } from "./stores/state.ts";
 import { mount } from "svelte";
@@ -147,11 +147,15 @@ function renderHead(s: Head): void {
   const btn = $("headSummary");
   if (!s) { btn.textContent = ""; $("headWarn").hidden = true; return; }
   const parts = [s.agent, s.preset, s.models].filter(Boolean);
-  // 切り替え（V1.0 ／ V2.0）が出ているときは、エージェントの名前を繰り返さない（title と読み上げには残す）
-  const shown = switchable(Object.values(ctx.AGENTS)).length >= 2 ? [s.preset, s.models].filter(Boolean) : parts;
-  btn.innerHTML = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>`
-    + `<span class="txt">${esc(shown.join(" · "))}</span>`
-    + (s.oneTime ? `<span class="badge">${esc(s.oneTime)}</span>` : "") + (s.external ? `<span class="ext">${esc(t("head.external"))}</span>` : "");
+  // エージェントは左のメニューに出るので、ここはモデルと設定（プリセット）だけを小さく出す（Codex・Claude Code の形）。
+  // 外部のモデルに送ることは、行を増やさず小さな印で示す（印の title と読み上げに文を残す）
+  const pick = switchable(Object.values(ctx.AGENTS)).length > 0;
+  const model = s.models || (pick ? "" : s.agent);
+  btn.innerHTML = (s.external ? `<svg class="ext" viewBox="0 0 24 24" role="img" aria-label="${esc(t("head.externalWarn"))}"><title>${esc(t("head.externalWarn"))}</title><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>` : "")
+    + `<span class="txt">${esc(model)}</span>`
+    + (s.preset ? `<span class="sub">${esc(s.preset)}</span>` : "")
+    + (s.oneTime ? `<span class="badge">${esc(s.oneTime)}</span>` : "")
+    + `<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>`;
   const once = s.oneTime ? ` (${s.oneTime})` : "";
   btn.title = t("head.nextTitle", { parts: parts.join(" · ") + once });   // 幅が狭くて切れても読めるように
   btn.setAttribute("aria-label", t("head.nextAria", { parts: parts.join(", ") + once + (s.external ? t("head.externalAria") : "") }));
@@ -421,7 +425,7 @@ function showRunMeta(id: string, models?: Record<string, string>, settings?: Set
   const m = modelMeta(models), s = settingsMeta(ctx.runAgent, settings);
   meta = { assigned: m?.text || "", priced: !!m?.priced };
   const name = ctx.AGENTS[ctx.runAgent]?.name || "";
-  runMeta.set({ agent: versionTag(name) || name, agentTitle: name, models: m?.list || "", modelsTitle: m?.text || "", settings: s, cost: "" });   // モデルの一覧が後から届いたら、作り直す
+  runMeta.set({ agent: name, agentTitle: name, models: m?.list || "", modelsTitle: m?.text || "", settings: s, cost: "" });   // モデルの一覧が後から届いたら、作り直す
   if (m) showRunCost(id);
 }
 // 窓口が数えた、この調査の費用と応答したモデル。応答したモデルが分かれば、割り当ての表示をそれに置き換える
@@ -435,6 +439,7 @@ async function showRunCost(id: string): Promise<void> {
       ...cur,
       ...(a && cur.models ? { models: a.list, modelsTitle: `${a.text}\n${a.title}\n${meta.assigned}` } : {}),
       cost: meta.priced ? t("run.cost", { usd: fmtUsd(u.usd || 0) }) + (u.limit_usd ? t("run.costLimit", { usd: fmtUsd(u.limit_usd) }) : "") : "",
+      ...(meta.priced ? { usd: u.usd || 0, limit: u.limit_usd || 0 } : {}),
     });
   } catch (err) { /* 費用を読めなくても、調査の表示は続ける */ }
 }

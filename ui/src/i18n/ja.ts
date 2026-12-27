@@ -6,6 +6,8 @@ const ja: Record<keyof typeof en, string> = {
   "agent.busy": "{name}（作業が終わってから替えられます）",
   "agent.down": "{name}（つながらない）",
   "agent.next": "次の依頼のエージェント",
+  "agent.addMenu": "エージェントを足す",
+  "agent.offline": "つながらない",
   "agent.use": "次の依頼を {name} に頼む",
   "agentTab.isCustom": "今の設定はカスタム",
   "agentTab.noFields": "変えられる設定はありません。",

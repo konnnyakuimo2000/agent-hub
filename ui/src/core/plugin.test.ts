@@ -51,6 +51,22 @@ describe("プラグインの橋渡し", () => {
     expect(sent.map((m) => m.type)).toEqual(["batch", "view", "batch"]);
   });
 
+  it("枠の boot に、画面が取ったプラグインのコードを渡す（枠からは取らない。ログインのある入口で断られるため）", async () => {
+    const fetchMock = vi.fn(async () => new Response("window.loaded = 1;", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    fromPlugin({ type: "boot" }); await tick(); await tick();
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/plugins\/research\/plugin\.js$/));
+    expect(sent).toEqual([{ type: "code", code: "window.loaded = 1;" }]);
+    fromPlugin({ type: "boot" }, window); await tick(); await tick();
+    expect(sent.length).toBe(1);                            // ほかの窓からの boot には答えない
+  });
+
+  it("コードが取れなければ何も渡さない", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 404 })));
+    fromPlugin({ type: "boot" }); await tick(); await tick();
+    expect(sent).toEqual([]);
+  });
+
   it("プラグインからの知らせを画面へ渡す。ほかの窓からのものは受けない", () => {
     fromPlugin({ type: "status", text: "ページを読んでいる" });
     fromPlugin({ type: "file", name: "a.pdf" });

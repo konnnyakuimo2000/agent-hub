@@ -94,16 +94,33 @@ button:focus-visible, .node:focus-visible, input:focus-visible { outline: 2px so
 .headsum { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 1; border: none; background: none; border-radius: 8px; padding: 4px 6px;
   cursor: pointer; text-align: left; font-size: 12.5px; }
 .headsum:hover { background: var(--surface); }
-/* 次の依頼のエージェントの切り替え（V1.0 ／ V2.0。components/chat/AgentSwitch.svelte） */
-.agentswitch { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: 999px; padding: 2px; gap: 2px; background: var(--surface); }
-.agentswitch button { border: none; background: none; color: var(--muted); font: inherit; font-size: 12px; font-weight: 500; padding: 2px 10px; border-radius: 999px; cursor: pointer; }
-.agentswitch button[aria-checked="true"] { background: var(--bg); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
-.agentswitch button:disabled { cursor: not-allowed; opacity: .5; }
+/* 次の依頼のエージェントのメニュー（components/chat/AgentSwitch.svelte）。足せるので一覧のメニューにする */
+.agentpick { position: relative; flex: none; min-width: 0; }
+.agentbtn { display: inline-flex; align-items: center; gap: 4px; max-width: 240px; border: none; background: none; color: var(--ink); font: inherit;
+  font-size: 13px; font-weight: 600; padding: 4px 6px; border-radius: 8px; cursor: pointer; }
+.agentbtn:hover, .agentbtn[aria-expanded="true"] { background: var(--surface); }
+.agentbtn .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agentbtn .chev, .headsum .chev { width: 14px; height: 14px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.agentmenu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 240px; max-width: 340px; max-height: 60vh; overflow: auto;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 4px; }
+.agentmenu button { display: flex; align-items: flex-start; gap: 8px; width: 100%; border: none; background: none; color: var(--ink); font: inherit;
+  text-align: left; padding: 7px 8px; border-radius: 7px; cursor: pointer; }
+.agentmenu button:hover:not(:disabled) { background: var(--surface); }
+.agentmenu button:disabled { cursor: not-allowed; opacity: .5; }
+.agentmenu .check { width: 14px; flex: none; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.agentmenu .body { display: flex; flex-direction: column; min-width: 0; }
+.agentmenu .nm { font-size: 13px; }
+.agentmenu .desc { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.agentmenu hr { border: none; border-top: 1px solid var(--line); margin: 4px 2px; }
+.agentmenu .add .nm { color: var(--muted); }
 /* 履歴の行の版の札（V1.0・V2.0） */
 .vtag { display: inline-block; font-family: var(--font-data); font-size: 10px; line-height: 1; padding: 2px 5px; margin-right: 6px; border: 1px solid var(--line);
   border-radius: 999px; color: var(--muted); vertical-align: 1px; }
 .headsum .ico { width: 15px; height: 15px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; }
-.headsum .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.headsum .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; color: var(--muted); }
+.headsum .sub { color: var(--muted); opacity: .75; flex: none; }
+.headsum svg.ext { width: 13px; height: 13px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.7; border: none; padding: 0; margin: 0; }
+.headsum:hover .txt { color: var(--ink); }
 .headsum .badge { font-size: 10.5px; border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; color: var(--muted); flex: none; }
 .headctl:empty { display: none; }
 .headwarn { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--ink); border-left: 2px solid var(--ink); padding: 1px 8px; }
@@ -245,9 +262,16 @@ button:focus-visible, .node:focus-visible, input:focus-visible { outline: 2px so
   padding: 0 2px 6px; background: none; text-align: left; cursor: pointer; white-space: nowrap; }
 .runmeta:hover { color: var(--ink); }
 .runmeta .models { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.runmeta .more { width: 13px; height: 13px; flex: none; margin-left: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.runmeta .cost { flex: none; }
-.runmeta .cost:empty { display: none; }
+.runmeta .more { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.runmeta .models { margin-right: auto; }
+/* 費用の丸の印: この調査の上限に対する割合（8 割で注意の色、上限で赤） */
+.costring { display: inline-flex; flex: none; width: 16px; height: 16px; }
+.costring svg { width: 16px; height: 16px; }
+.costring circle { fill: none; stroke-width: 2.6; }
+.costring .track { stroke: var(--line); }
+.costring .val { stroke: var(--ink); stroke-linecap: round; transition: stroke-dasharray .4s ease; }
+.costring.warn .val { stroke: #d08a1e; }
+.costring.over .val { stroke: #d0453a; }
 @media (max-width: 640px) { .rrow { grid-template-columns: 1fr; gap: 2px; } .model-btn { max-width: 130px; } }
 /* 依頼の設定（エージェントの settings_schema から作る欄と、プリセット。X3） */
 .set-btn svg { width: 15px; height: 15px; }
