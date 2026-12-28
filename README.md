@@ -1,128 +1,145 @@
 # Agent Hub
 
-Give your agent a browser UI. Send progress, tables and files over HTTP and SSE, then inspect the run in Agent Hub.
-Try the bundled Panels demo or connect your own agent.
+[Quick start](#quick-start) · [Write an agent](#write-an-agent) · [HTTP + SSE protocol](docs/protocol.md) · [Configuration](#configuration)
 
-![The Panels demo: the report on the left, the Sources table drawn from run.panel(...) events, and one source opened](docs/media/panels-demo-sources.png)
+**Give your agent a self-hosted web interface.** Stream progress, display sources in a table and let users inspect files as the agent works. Send events with the Python SDK or implement the HTTP and Server-Sent Events (SSE) protocol in any language.
 
-▶ [25-second video (MP4, 0.7 MB)](https://github.com/konnnyakuimo2000/agent-hub/releases/download/v0.1.0-beta.1/agent-hub-demo.mp4): the Panels demo on a real hub, from the request to the plan, the pipeline, a source, the topic tree and the CSV output. No API key needed.
+<a href="https://github.com/konnnyakuimo2000/agent-hub/releases/download/v0.1.0-beta.1/agent-hub-demo.mp4">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/panels-demo-sources.png">
+    <img src="docs/media/agent-hub-demo.webp" alt="The Panels demo streams a plan and pipeline, opens a source and previews the CSV output. Click to download the MP4.">
+  </picture>
+</a>
 
-*The Panels demo from `uv run agent-hub --examples`. It needs no model or API key: everything on the right comes from
-`run.panel(...)` and `run.artifact(...)` calls in [examples/panels_agent.py](examples/panels_agent.py).*
-
-Agent Hub is a small, self-hosted web UI for **your own agents** running on **your own models**.
-
-- Plug in any agent that speaks a small HTTP + SSE contract ([docs/protocol.md](docs/protocol.md)). Write it in any language,
-  or use the Python SDK.
-- Show what the agent is doing without writing UI code: it sends `panel` events (tables, lists, trees, graphs,
-  metrics, progress, images, markdown) and the UI draws them.
-- If you need a view of your own, ship a plugin: one script that runs in a sandboxed iframe ([docs/plugins.md](docs/plugins.md)).
-- Models are either a **local OpenAI-compatible server** (Ollama, LM Studio, llama.cpp, vLLM) or a **commercial API key**
-  (OpenAI, Anthropic, Google Gemini). Only the hub holds keys. Agents call the hub's `/v1` endpoint with `model="role:<role>"`.
-- The UI comes in English and Japanese.
-
-```
- Browser (UI)
-   │  /api/*  (REST + SSE)
- ┌─┴─────────────────────────────┐
- │ Hub (one process)              │
- │  · agents and run records      │
- │  · model gateway /v1           │   OpenAI-compatible
- └─┬──────────────────────┬──────┘
-   │ Agent Protocol v1     │ local server / OpenAI / Anthropic / Gemini
- your agents             models
-   └── call the hub's /v1 for models (they never hold API keys)
-```
+[Download the demo (MP4, 25 seconds, 0.7 MB)](https://github.com/konnnyakuimo2000/agent-hub/releases/download/v0.1.0-beta.1/agent-hub-demo.mp4) · The [Panels demo](examples/panels_agent.py) simulates research using sample data. **No model or API key required.**
 
 ## Quick start
 
-Requirements: Python 3.12+ and [uv](https://docs.astral.sh/uv/), Node.js 20.19+ or 22.12+ (only to build the UI; CI uses 22).
+Clone the repository, then choose Docker or a local Python environment.
 
 ```sh
 git clone https://github.com/konnnyakuimo2000/agent-hub.git
 cd agent-hub
-uv sync --all-packages
-(cd ui && npm ci && npm run build)          # builds the UI into hub/src/agenthub/ui_dist/
-uv run agent-hub --examples                 # http://localhost:8100/ui/  (Ctrl+C stops it)
 ```
 
-Or with Docker:
+### Docker
 
 ```sh
 docker build -t agent-hub .
-docker run -p 127.0.0.1:8100:8100 -v agent-hub-data:/data agent-hub   # only this PC can open it
+docker run --rm -p 127.0.0.1:8100:8100 -v agent-hub-data:/data agent-hub
 ```
 
-The hub has no key by default, so keep it on `127.0.0.1`. Before opening the port to other machines, set
-`AGENT_API_KEY` (see [Configuration](#configuration)).
+The named volume keeps your settings and runs after you stop the container.
 
-**No API key needed to look around**: pick **Panels demo** in the menu above the chat and send any request. It pretends to
-research and fills the activity pane (plan, pipeline, sources table, topic tree, numbers, a CSV output). **Echo** needs a
-model: add one in Settings first.
+### Python and Node.js
 
-Then, in the browser:
+Use Python 3.12+ and [uv](https://docs.astral.sh/uv/) for the hub. To build the UI, use a current patch release of Node.js 22 or 24.
 
-1. **Set up a model** (shown above the chat while there is none, and in Settings › Models): paste an API key and press
-   **Use this model** on one of the suggested models. A local server (for example `http://localhost:11434/v1` for Ollama)
-   is added in Settings › Models.
-2. **Settings › Agent › Add**: enter the URL of an agent (with `--examples`, three example agents are already there).
-3. Type a request.
+```sh
+uv sync --all-packages
+npm --prefix ui ci
+npm --prefix ui run build
+uv run agent-hub --examples
+```
+
+### Try the demo
+
+1. Open [Agent Hub](http://localhost:8100/ui/) and select **Panels demo** above the chat.
+2. Send `Compare green tea and black tea`. Watch **Plan** and **Pipeline** update as the agent sends events.
+3. Open a row in **Sources**, explore **Topics**, then select the CSV in **Outputs**.
+
+Both setups start the example agents. Press **Ctrl+C** in the terminal to stop the hub. The default setup has no sign-in. Keep it on `127.0.0.1` and review [access settings](#configuration) before making it reachable from another machine.
+
+### Connect a model
+
+The bundled **Echo** agent uses a model. Add one in **Settings → Models**, then select **Echo** above the chat.
+
+- **Hosted provider** — Select **Set up a model**, paste your API key and choose **Use this model**.
+- **Local server** — Add an OpenAI-compatible endpoint such as Ollama, LM Studio, llama.cpp or vLLM. For Ollama on the same machine, use `http://localhost:11434/v1` with the Python setup or `http://host.docker.internal:11434/v1` from Docker Desktop if the server accepts connections from the container.
 
 ## Write an agent
 
-The smallest agent, with the Python SDK ([examples/echo_agent.py](examples/echo_agent.py)):
+With the Python setup running, save this as `my_agent.py` in the repository root. This agent echoes the request and displays a table without calling a model.
 
 ```python
 from agenthub_sdk.runs import Done, Run, RunManager
 from agenthub_sdk.service import agent_app
 
-MANIFEST = {"id": "hello", "name": "Hello", "version": "1.0.0", "protocol": "1",
-            "levels": [0], "extensions": [], "capabilities": []}
+MANIFEST = {
+    "id": "hello", "name": "Hello", "version": "1.0.0", "protocol": "1",
+    "levels": [0, 1], "extensions": [], "capabilities": [],
+}
+
 
 class HelloRuns(RunManager):
     def work(self, run: Run, payload):
-        run.emit("status", text="Thinking…")
+        run.emit("step.start", node="count")
+        run.panel(
+            "summary", "table", title="Request summary",
+            columns=[{"id": "characters", "title": "Characters"}],
+            rows=[{"characters": len(run.request)}],
+        )
+        run.emit("step.end", node="count")
         return Done(f"You said: {run.request}")
+
 
 def create_app():
     return agent_app(MANIFEST, HelloRuns(), lambda: {"checks": {}})
 ```
 
+Start the agent in a second terminal from the same directory.
+
 ```sh
 uv run uvicorn --factory my_agent:create_app --port 8120
 ```
 
-Add `http://localhost:8120` in **Settings › Agent › Add**.
+In **Settings → Agent → Add an agent**, enter `http://127.0.0.1:8120` and click **Check and add**. Select **Hello** and send `Hello world`. The report echoes your request and the **Request summary** table shows 11 characters.
 
-To show more than the report, emit steps and panels ([examples/panels_agent.py](examples/panels_agent.py)):
+### Add panels, models or custom views
+
+- [Panels demo](examples/panels_agent.py) uses `run.panel(...)` for lists, tables, graphs and progress. Use `run.artifact(...)` to attach a downloadable file.
+- [Echo](examples/echo_agent.py) declares a `chat` role in `model_roles`. The user chooses a model for that role in the UI. The agent calls the hub’s OpenAI-compatible `/v1` endpoint with `model="role:chat"` and the hub holds the provider key.
+- [Plugin demo](examples/plugin_agent) shows how to draw your own view in a sandboxed iframe. See the [plugin guide](docs/plugins.md).
+- For other languages, use the [HTTP + SSE protocol](docs/protocol.md) and [JSON schemas](protocol/).
+
+<details>
+<summary>Call the hub with the OpenAI Python client</summary>
+
+Once you have assigned a model to the `chat` role, run this in the Python environment. If your hub requires authentication, set `MODEL_KEY` in the client environment to the hub’s gateway key.
 
 ```python
-run.emit("step.start", node="search")
-run.panel("sources", "table", op="upsert", key="url", title="Sources",
-          columns=[{"id": "title", "title": "Title"}, {"id": "url", "title": "URL", "format": "link"}],
-          rows=[{"url": "https://example.org", "title": "Example", "status": "done"}])
-run.emit("step.end", node="search", seconds=1.2)
-```
+import os
 
-To call a model, point any OpenAI client at the hub and ask for a role you named in the manifest's `model_roles`:
-
-```python
 from openai import OpenAI
-llm = OpenAI(base_url="http://localhost:8100/v1", api_key=os.getenv("MODEL_KEY", "none"))
-llm.chat.completions.create(model="role:chat", messages=[{"role": "user", "content": "Hi"}])
+
+client = OpenAI(
+    base_url="http://127.0.0.1:8100/v1",
+    api_key=os.getenv("MODEL_KEY") or "none",
+)
+response = client.chat.completions.create(
+    model="role:chat",
+    messages=[{"role": "user", "content": "Hi"}],
+)
+print(response.choices[0].message.content)
 ```
 
-The user picks which model plays each role in the UI.
-
-For a view of your own (drawn by your code in a sandboxed iframe), see [examples/plugin_agent](examples/plugin_agent) and
-[docs/plugins.md](docs/plugins.md). Agents in other languages implement the HTTP + SSE contract in
-[docs/protocol.md](docs/protocol.md); the JSON Schemas are in [protocol/](protocol/).
+</details>
 
 ## See it in use
 
-[Research-Agent](https://github.com/konnnyakuimo2000/Research-Agent) is a research agent built on Agent Hub: it searches the
-web and your files, and writes a report whose citation numbers open the page and passage behind each claim. It ships its
-own plugin for the research flow and runs with Docker or in GitHub Codespaces.
+[Research-Agent](https://github.com/konnnyakuimo2000/Research-Agent) searches the web and uploaded files. Its plugin lets you trace a citation from a comparison table to the source passage. Try it in GitHub Codespaces or run it locally with Docker.
+
+## How it works
+
+The browser UI supports English and Japanese. The hub serves the UI, stores run history and routes model calls.
+
+```text
+Browser  ── REST + SSE ──►  Agent Hub  ── Agent Protocol v1 ──►  Your agent
+                             │    ▲                                │
+                             │    └──────── /v1 (model role) ──────┘
+                             ▼
+                      Local or hosted model
+```
 
 ## Repository layout
 
@@ -138,7 +155,7 @@ own plugin for the research flow and runs with Docker or in GitHub Codespaces.
 
 ## Configuration
 
-Everything can be done in the UI. For deployments, these files and variables are read when present:
+Add agents and models from the UI or load them from configuration files. Use environment variables to set access controls and branding.
 
 | Setting | Meaning |
 |---|---|
@@ -152,30 +169,20 @@ Everything can be done in the UI. For deployments, these files and variables are
 | `MODEL_GATEWAY_KEY` | Key agents must send to `/v1` (defaults to `AGENT_API_KEY`) |
 | `HUB_TRUST_PROXY_LOGIN` | `1` when the proxy in front already makes people log in (a **private** GitHub Codespaces port): requests through it need no `AGENT_API_KEY`. Never set it behind a proxy anyone can reach (Caddy, a public port) |
 
-In `models.toml`, a model with `requires_env = ["SOME_URL"]` is left out (not loaded, never called, not checked) when any
-of those variables is empty, so one file can describe a server that only exists in some environments. Roles that pointed
-to it fall back to the default model. With no model at all the hub still starts; requests then get a 503 that says how
-to add one. A model that is unavailable (no key, or an external model with no `price`) never becomes the default, and
-the hub never switches to another model on its own.
+### Models and pricing
 
-When an API key is checked, prices and capabilities come from a built-in table (Claude), the provider's own list, or
-OpenRouter's public model list (`https://openrouter.ai/api/v1/models`, read without any key; cached for 6 hours). Set
-`MODEL_PRICE_LOOKUP=off` to skip that request. A model whose price is found nowhere can be added only when the user
-enters a price or ticks "use it without a price"; such a model is shown as "price unknown", its calls are counted as
-unmeasured, and the spending limit cannot stop it. **Use this model** makes the model the hub's default (kept in the
-keys file across restarts) and this browser's choice for every role.
+- The hub can start without a model. **Panels demo** still works. Calls to the model gateway return HTTP 503 until you configure a model.
+- In `models.toml`, set `requires_env = ["SOME_URL"]` to skip a model when a required variable is empty. Roles pointing to a skipped model use the default. **Use this model** saves the hub default across restarts and selects it for every role in the current browser.
+- When checking an API key, the hub looks up prices and capabilities in its built-in Claude table, the provider's catalog or [OpenRouter's public catalog](https://openrouter.ai/api/v1/models). The public lookup sends no key and is cached for six hours. Set `MODEL_PRICE_LOOKUP=off` to skip it.
+- If a price is missing, enter it manually or explicitly allow unpriced calls. **Spending limits cannot stop unpriced calls.** The hub marks these calls as unmeasured.
+- Spending limits (`[limits]` `daily_usd`, `run_usd`): before each priced call the hub reserves its largest likely cost, from the input length (characters as tokens, 2,000 tokens per image) and the output cap. The output cap is the request's `max_tokens` / `max_completion_tokens`, else the model's `max_tokens`, and the hub sends that cap upstream. Near the limit it lowers the cap to what is left (never below 1,024 tokens; otherwise the call is refused).
+  The estimate can still be exceeded when a provider counts more input tokens than characters, or when the model takes no output cap (`drop_params` lists it), so keep some margin.
 
-Spending limits (`[limits]` `daily_usd`, `run_usd`): before each priced call the hub reserves its largest likely cost,
-from the input length (characters as tokens, 2,000 tokens per image) and the output cap. The output cap is the request's
-`max_tokens` / `max_completion_tokens`, else the model's `max_tokens`, and the hub sends that cap upstream. Near the limit
-it lowers the cap to what is left (never below 1,024 tokens; otherwise the call is refused). The estimate can still be
-exceeded when a provider counts more input tokens than characters, or when the model takes no output cap (`drop_params`
-lists it), so keep some margin.
+### Access
 
-With `AGENT_API_KEY` set, the browser UI sends the key only in the `Authorization` header. `POST /api/session` sets an
-HttpOnly, SameSite=Strict cookie derived from the key; it lets `GET` requests (the event stream, images, files) through
-without the key in the URL, and nothing else. `?key=` in a URL is still accepted (the desktop app and plugins use it),
-is removed from the address bar after the UI reads it, and is masked in the access log.
+Keep the default local binding for personal use. Before exposing the hub to other machines, set `AGENT_API_KEY` and use HTTPS. See [SECURITY.md](SECURITY.md).
+
+The browser sends the key in the `Authorization` header. `POST /api/session` sets an HttpOnly, SameSite=Strict cookie for GET requests such as event streams, images and files. The UI still accepts `?key=` for compatibility, removes it from the address bar and masks it in the hub access log. Keep credentials out of shared URLs.
 
 ## Development
 
