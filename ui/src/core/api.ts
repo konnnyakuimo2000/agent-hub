@@ -28,6 +28,8 @@ export function normalizeGateway(url: string): string {
   if (u && !/^https?:\/\//i.test(u)) u = (isLoopback("http://" + u) ? "http://" : "https://") + u;
   return u;
 }
+/** 鍵を送ってよいつなぐ先か: HTTPS か、この PC の中（HTTP）だけ。つなぐときと、覚えたつなぐ先を読むときの両方で使う */
+export const secureGateway = (url: string): boolean => /^https:\/\//i.test(url) || isLoopback(url);
 /** つなぐ先（デスクトップアプリ）。ブラウザでは空（同じ出どころ） */
 export const gatewayBase = (): string => base;
 export const apiUrl = (path: string): string => base + path;
@@ -36,6 +38,8 @@ export const apiUrl = (path: string): string => base + path;
 export async function initApi(): Promise<void> {
   if (!DESKTOP) { await initSession(); return; }
   try { base = normalizeGateway(localStorage.getItem(GATEWAY) || ""); } catch (e) { base = ""; }
+  // 前の版で覚えた別の PC の http:// の住所は使わない（鍵を読む前に、つなぐ先の欄に戻す。再レビュー P2-6）
+  if (base && !secureGateway(base)) base = "";
   apiKey = base ? (await invoke<string | null>("get_key", { gateway: base }).catch(() => null)) || "" : "";
   if (!base) needConnect.set(true);
 }
@@ -58,7 +62,7 @@ export async function connect(url: string, key: string, fetcher: typeof fetch = 
   const gw = normalizeGateway(url);
   if (!gw) throw new Error(t("connect.noAddress"));
   // 別の PC には HTTPS だけでつなぐ（鍵と、画面から入れるモデルの API キーが、平文で流れないように）
-  if (!/^https:/i.test(gw) && !isLoopback(gw)) throw new Error(t("connect.insecure"));
+  if (!secureGateway(gw)) throw new Error(t("connect.insecure"));
   let r: Response;
   // 転送には従わない（確かめるときの鍵を、入れた住所のほかへ送らない）
   try { r = await fetcher(gw + "/api/agents", { headers: key.trim() ? { Authorization: "Bearer " + key.trim() } : {}, redirect: "error" }); }

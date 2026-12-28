@@ -11,6 +11,7 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Vers
 - A report saved on a later retry now reaches a screen that already has the run open ("saved" is shown). The event stream stays open until the save succeeds, also after a hub restart
 
 ### Security
+- Desktop app: a hub address saved by an older version is checked again at start-up. A plain `http://` address of another computer is not used and its key is not read; the connect dialog opens instead
 - Desktop app: another computer's hub must be reached over `https://` (plain `http://` only for localhost), an address without a scheme gets `https://` unless it is local, and the connection check does not follow redirects, so the key is only sent to the address that was typed
 
 ### Fixed
